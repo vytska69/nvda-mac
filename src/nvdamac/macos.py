@@ -274,6 +274,7 @@ def run(reader, use_keyboard=True):
     reader.battery_status = battery_status
     reader.run_async = addonstore._thread_then_main
     reader.call_later = lambda delay, func: AppHelper.callLater(delay, func)
+    reader.call_main = AppHelper.callAfter          # work from other threads (Remote Access) runs here
     from . import system
     reader.system = system.MacSystem()
     reader.mouse_click, reader.mouse_move, reader.mouse_position = system.mouse_click, system.mouse_move, system.mouse_position

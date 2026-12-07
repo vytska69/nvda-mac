@@ -789,6 +789,7 @@ class ScreenReader:
     # NVDA Remote Access ------------------------------------------------------------------------
     remote: Any = None
     relay: Any = None
+    call_main: Optional[Callable[[Callable[[], None]], None]] = None   # to the run loop; set by macos.run
 
     def _open_remote(self):
         from .modes import RemoteConnect
@@ -812,14 +813,8 @@ class ScreenReader:
                 self.say(f"{_('Unable to connect to the remote computer')} {e}")
                 return
             host, mode = "127.0.0.1", remote.FOLLOWER
-        main = None
-        try:
-            from PyObjCTools import AppHelper
-            main = AppHelper.callAfter
-        except ImportError:
-            pass
         self.remote = remote.RemoteSession(self, host, settings.get("port", remote.SERVER_PORT), settings["key"],
-                                           mode, use_ssl=use_ssl, main=main)
+                                           mode, use_ssl=use_ssl, main=self.call_main)
 
     def cmd_remote_disconnect(self):
         if self.remote is None:
