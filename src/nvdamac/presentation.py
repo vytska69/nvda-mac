@@ -301,3 +301,58 @@ def container_entry_text(element: Any) -> str:
 
 def container_exit_text(element: Any) -> str:
     return _("out of %s") % role_text(element)
+
+
+# Colour names, as NVDA's colors.RGB.name: the nearest of a set of named colours.
+COLOR_NAMES = {
+    "black": (0, 0, 0), "white": (255, 255, 255), "grey": (128, 128, 128), "light grey": (211, 211, 211),
+    "dark grey": (64, 64, 64), "red": (255, 0, 0), "dark red": (139, 0, 0), "orange": (255, 165, 0),
+    "yellow": (255, 255, 0), "green": (0, 128, 0), "light green": (144, 238, 144), "dark green": (0, 100, 0),
+    "blue": (0, 0, 255), "light blue": (173, 216, 230), "dark blue": (0, 0, 139), "purple": (128, 0, 128),
+    "pink": (255, 192, 203), "brown": (139, 69, 19), "cyan": (0, 255, 255), "magenta": (255, 0, 255),
+}
+
+
+def color_name(rgb) -> str:
+    if rgb is None:
+        return ""
+    name = min(COLOR_NAMES, key=lambda n: sum((a - b) ** 2 for a, b in zip(COLOR_NAMES[n], rgb)))
+    return _(name)
+
+
+def formatting_speech(info: dict, previous: Optional[dict], settings: dict, everything: bool = False) -> str:
+    """What NVDA says about formatting: everything (NVDA+F), or what changed since the last caret
+    position for the kinds of formatting the settings report."""
+    def wanted(key):
+        return everything or settings.get(key, False)
+
+    def changed(*keys):
+        return everything or previous is None or any(info.get(k) != previous.get(k) for k in keys)
+    parts = []
+    if wanted("reportFontName") and info.get("font") and changed("font"):
+        parts.append(info["font"])
+    if wanted("reportFontSize") and info.get("size") and changed("size"):
+        parts.append(_("%s pt") % f"{info['size']:g}")
+    if wanted("reportFontAttributes") and changed("bold", "italic", "underline", "strikethrough",
+                                                  "superscript", "subscript"):
+        for key, on, off in (("bold", "bold", "no bold"), ("italic", "italic", "no italic"),
+                             ("underline", "underlined", "not underlined"),
+                             ("strikethrough", "strikethrough", "no strikethrough")):
+            if info.get(key):
+                parts.append(_(on))
+            elif not everything and previous and previous.get(key):
+                parts.append(_(off))
+        if info.get("superscript"):
+            parts.append(_("superscript"))
+        if info.get("subscript"):
+            parts.append(_("subscript"))
+    if wanted("reportColor") and info.get("color") and changed("color", "background"):
+        if info.get("background"):
+            parts.append(_("{color} on {backgroundColor}").format(color=color_name(info["color"]),
+                                                                    backgroundColor=color_name(info["background"])))
+        else:
+            parts.append(color_name(info["color"]))
+    if (everything or settings.get("reportSpellingErrors", True)) and info.get("misspelled") and \
+            (everything or changed("misspelled")):
+        parts.append(_("spelling error"))
+    return join(parts)

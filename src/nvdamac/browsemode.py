@@ -95,6 +95,16 @@ class Segment:
     table: Any = None
 
 
+# NVDA's document formatting settings that change what browse mode says (the reader keeps this in
+# step with its configuration): reportHeadings, reportLinks, reportGraphics, reportLists,
+# reportTables, reportLandmarks.
+FORMATTING: dict = {}
+
+
+def _reported(kind: str) -> bool:
+    return FORMATTING.get(kind, True)
+
+
 @dataclass
 class Line:
     text: str
@@ -112,7 +122,14 @@ class Line:
     def speech(self) -> str:
         parts = []
         for seg in self.segments:
-            parts.append(join((seg.prefix, self.text[seg.start:seg.end].strip(), seg.suffix)))
+            prefix = seg.prefix
+            if "graphic" in seg.kinds and not _reported("reportGraphics"):
+                continue
+            if ("heading" in seg.kinds and not _reported("reportHeadings")) or \
+                    ("link" in seg.kinds and not _reported("reportLinks")) or \
+                    ("graphic" in seg.kinds and not _reported("reportGraphics")):
+                prefix = ""
+            parts.append(join((prefix, self.text[seg.start:seg.end].strip(), seg.suffix)))
         return join(parts) if parts else self.text
 
     def segment_at(self, offset: int) -> Optional[Segment]:
@@ -362,8 +379,14 @@ class Buffer:
         same = 0
         while same < min(len(before), len(after)) and before[same] == after[same]:
             same += 1
-        out = [container_exit_text(c) for c in reversed(before[same:])]
-        out += [container_entry_text(c) for c in after[same:]]
+        def shown(c):
+            if c.role in ("AXList", "AXOutline"):
+                return _reported("reportLists")
+            if c.role in ("AXTable", "AXGrid"):
+                return _reported("reportTables")
+            return _reported("reportLandmarks")
+        out = [container_exit_text(c) for c in reversed(before[same:]) if shown(c)]
+        out += [container_entry_text(c) for c in after[same:] if shown(c)]
         return out
 
     def _go_line(self, new: int) -> str:

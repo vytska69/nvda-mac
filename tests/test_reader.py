@@ -929,3 +929,27 @@ def test_browse_paragraphs_containers_selection_and_copy():
     r.handle_key("nvda+shift+space")
     assert speech.spoken[-1] == "Single letter navigation off"
     assert r.handle_key("h") and speech.spoken[-1] == "Single letter navigation off"
+
+
+def test_document_formatting_settings():
+    from nvdamac.presentation import formatting_speech
+    r, speech = reader()
+    root = Fake("AXWebArea", [Fake("AXHeading", [text("Title")], AXValue=1),
+                              Fake("AXList", [Fake("AXLink", [text("Home")])])])
+    r.focus_changed(root)
+    r.browse_top()
+    r.conf["documentFormatting"]["reportHeadings"] = False
+    r.conf["documentFormatting"]["reportLists"] = False
+    r.conf["documentFormatting"]["reportLinks"] = False
+    r.handle_key("upArrow"); r.handle_key("downArrow")
+    assert speech.spoken[-1] == "Home"
+    r.handle_key("upArrow")
+    assert speech.spoken[-1] == "Title"
+    old = {"font": "Helvetica", "size": 12.0, "bold": False, "misspelled": False}
+    new = {"font": "Helvetica", "size": 12.0, "bold": True, "misspelled": True, "color": (250, 0, 0)}
+    settings = {"reportFontAttributes": True, "reportSpellingErrors": True}
+    assert formatting_speech(new, old, settings) == "bold spelling error"
+    assert formatting_speech(new, None, {}, everything=True) == "Helvetica 12 pt bold red spelling error"
+    r.handle_key("nvda+shift+f")
+    assert speech.spoken[-1] == "report CLDR characters off"
+    r.handle_key("nvda+shift+f")

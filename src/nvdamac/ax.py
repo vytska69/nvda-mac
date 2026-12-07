@@ -169,7 +169,13 @@ class Element:
         attrs, _rng = text.attributesAtIndex_effectiveRange_(0, None)
         font = attrs.get("AXFont") or {}
         name = str(font.get("AXFontName", "") or "")
+        script = attrs.get("AXSuperscript") or 0
         return {
+            "color": _color_rgb(attrs.get("AXForegroundColor")),
+            "background": _color_rgb(attrs.get("AXBackgroundColor")),
+            "strikethrough": bool(attrs.get("AXStrikethrough")),
+            "superscript": script > 0, "subscript": script < 0,
+            "misspelled": bool(attrs.get("AXMarkedMisspelled") or attrs.get("AXMisspelled")),
             "font": str(font.get("AXFontFamily", "") or name),
             "size": float(font.get("AXFontSize", 0) or 0),
             "bold": any(w in name for w in ("Bold", "Black", "Heavy", "Semibold")),
@@ -184,6 +190,24 @@ class Element:
         """Ask an application element to expose everything, as it would for VoiceOver."""
         for attribute in ENABLE_TREE_ATTRIBUTES:
             self.set(attribute, True)
+
+
+def _color_rgb(color: Any) -> Optional[tuple]:
+    """(r, g, b) 0-255 of a CGColor from an attributed string."""
+    if color is None:
+        return None
+    try:
+        import Quartz as Q
+        comps = Q.CGColorGetComponents(color)
+        n = Q.CGColorGetNumberOfComponents(color)
+        values = [comps[i] for i in range(n)]
+    except Exception:
+        return None
+    if len(values) >= 3:
+        return tuple(int(v * 255) for v in values[:3])
+    if values:
+        return (int(values[0] * 255),) * 3
+    return None
 
 
 def _wrap(value: Any) -> Any:

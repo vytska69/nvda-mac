@@ -97,6 +97,7 @@ GLOBAL_GESTURES = {
     "nvda+f1": "navigator_dev_info",
     "nvda+command+space": "actions_menu",
     "nvda+shift+space": "toggle_single_letter_nav",
+    "nvda+shift+f": "toggle_cldr",
 }
 
 REVIEW_MODES = ("object", "document", "screen")
@@ -153,6 +154,7 @@ class ScreenReader:
         from . import config
         self.speech = speech
         self.conf = conf or config.load()
+        self._sync_formatting()
         self.system = system            # the system-wide element
         self.on_quit = on_quit
         self.focus: Any = None
@@ -191,6 +193,15 @@ class ScreenReader:
         self._apply_user_gestures()
 
     # Helpers ------------------------------------------------------------------------------------
+    def _sync_formatting(self) -> None:
+        from . import browsemode, config
+        settings = self.conf.setdefault("documentFormatting", dict(config.DEFAULTS["documentFormatting"]))
+        browsemode.FORMATTING = settings
+        from . import symbols
+        if symbols.INCLUDE_CLDR != self.conf["speech"].get("includeCLDR", True):
+            symbols.INCLUDE_CLDR = self.conf["speech"].get("includeCLDR", True)
+            symbols.processor.cache_clear()
+
     def _hook_speech(self) -> None:
         """Lets listeners (the speech viewer) see what the synthesiser is given."""
         speech = self.speech
@@ -821,6 +832,25 @@ class ScreenReader:
                               line_of=lambda i: element.line_text(i) or "", char_name=symbols.character)
         if speech:
             self.speech.speak(speech, raw=True)
+        self._report_format_changes(element)
+
+    _last_format: Optional[dict] = None
+
+    def _report_format_changes(self, element: Any) -> None:
+        """Formatting that changed under the caret, for what the document formatting settings report
+        (spelling errors by default), as NVDA does while arrowing."""
+        from .presentation import formatting_speech
+        settings = self.conf.get("documentFormatting", {})
+        if not any(settings.get(k) for k in ("reportFontName", "reportFontSize", "reportFontAttributes",
+                                             "reportColor", "reportSpellingErrors")):
+            return
+        info = element.formatting() if hasattr(element, "formatting") else None
+        if not info:
+            return
+        text = formatting_speech(info, self._last_format, settings)
+        self._last_format = info
+        if text:
+            self.speech.speak(text, interrupt=False)
 
     def _remember_selection(self, element: Any) -> None:
         if element.role in TEXT_ROLES and hasattr(element, "get_range"):
@@ -1369,6 +1399,7 @@ class ScreenReader:
                     conf["braille"]["inputTable"], set_input_table,
                     lambda v: _("Automatic ({name})").format(name=_(louis.table_name(louis.default_input_table(
                         i18n.resolve(conf["general"]["language"]))))) if v == "auto" else _(louis.table_name(v))),
+            Action(_label("Document formatting"), self._open_document_formatting),
             Action(_label("I&nput gestures..."), self._open_input_gestures),
             Action(_label("Commands &Quick Reference"), self.cmd_commands_quick_reference),
             Action(_label("&About..."), self.cmd_about),
@@ -1479,6 +1510,7 @@ class ScreenReader:
             return
         self.profile = name
         self.conf = config.apply_profile(self.base_conf, name) if name else self.base_conf
+        self._sync_formatting()
         self.speech.symbol_level = self.conf["speech"]["symbolLevel"]
         if announce:
             self.say(name or _("(normal configuration)").strip("()"))
@@ -1538,10 +1570,8 @@ class ScreenReader:
         if not info:
             self.say(_("No formatting information"))
             return
-        parts = [info.get("font", ""), f"{info['size']:g} pt" if info.get("size") else ""]
-        parts += [_("bold") if info.get("bold") else "", _("italic") if info.get("italic") else "",
-                  _("underlined") if info.get("underline") else ""]
-        self.say(" ".join(p for p in parts if p))
+        from .presentation import formatting_speech
+        self.say(formatting_speech(info, None, {}, everything=True) or _("No formatting information"))
 
     def cmd_report_clipboard(self):
         text = self.clipboard_text() if hasattr(self, "clipboard_text") and self.clipboard_text else None
@@ -1618,6 +1648,37 @@ class ScreenReader:
                 lambda key: self.send_key and self.send_key(key),
                 lambda text: self.speech.speak(text, raw=True))
         return current
+
+    def _open_document_formatting(self):
+        """NVDA's Document Formatting settings, spoken: Up/Down, Left/Right to change, Escape."""
+        settings = self.conf["documentFormatting"]
+        on_off = lambda v: _("on") if v else _("off")  # noqa: E731
+
+        def flag(key):
+            def apply(value):
+                settings[key] = value
+            return apply
+        labels = (("reportFontName", "&Font name"), ("reportFontSize", "Font &size"),
+                  ("reportFontAttributes", "Font attrib&utes"), ("reportColor", "&Colors"),
+                  ("reportSpellingErrors", "spelling error"), ("reportHeadings", "&Headings"),
+                  ("reportLinks", "Lin&ks"), ("reportLists", "&Lists"), ("reportTables", "&Tables"),
+                  ("reportLandmarks", "landmark"), ("reportGraphics", "&Graphics"))
+        items = [Setting(_label(label), [True, False], settings.get(key, True), flag(key), on_off)
+                 for key, label in labels]
+        items.append(Setting(_("Toggles on and off the reporting of CLDR characters, such as emojis"), [True, False],
+                             self.conf["speech"].get("includeCLDR", True), self._set_cldr, on_off))
+        self.modal = Menu(self.say, items)
+
+    def _set_cldr(self, value):
+        from . import symbols
+        self.conf["speech"]["includeCLDR"] = value
+        symbols.INCLUDE_CLDR = value
+        symbols.processor.cache_clear()
+
+    def cmd_toggle_cldr(self):
+        value = not self.conf["speech"].get("includeCLDR", True)
+        self._set_cldr(value)
+        self.say(_("report CLDR characters on") if value else _("report CLDR characters off"))
 
     def _open_input_gestures(self):
         from .modes import InputGestures

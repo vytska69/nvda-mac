@@ -37,6 +37,11 @@ DEFAULTS = {
     "braille": {"enabled": True, "translationTable": "auto", "inputTable": "auto"},   # a liblouis table, as NVDA
     "presentation": {"reportObjectDescriptions": True, "reportObjectPositionInformation": True,
                      "reportDynamicContentChanges": True},
+    "documentFormatting": {               # NVDA's defaults
+        "reportFontName": False, "reportFontSize": False, "reportFontAttributes": False,
+        "reportColor": False, "reportSpellingErrors": True, "reportHeadings": True, "reportLinks": True,
+        "reportLists": True, "reportTables": True, "reportLandmarks": True, "reportGraphics": True,
+    },
     "reviewCursor": {"followFocus": True, "followCaret": True},
     "ocr": {"labelUnlabeledControls": True,       # read an unlabeled button's picture text, as VoiceOver
             "autoRecognizeInaccessible": True},   # read windows that expose nothing with OCR
