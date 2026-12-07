@@ -11,7 +11,7 @@ from . import __version__, config, i18n
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="nvdamac", description="NVDA for macOS: a screen reader")
     ap.add_argument("--language", help="NVDA language (lt, de, pt_BR, ...; auto = macOS's); saved")
-    ap.add_argument("--synth", choices=("system", "espeak"), help="system voices or eSpeak NG; saved")
+    ap.add_argument("--synth", choices=("system", "espeak", "nvSpeechPlayer"), help="system voices, eSpeak NG or NV Speech Player; saved")
     ap.add_argument("--voice", help="voice: a language (lt-LT) or a voice identifier; saved")
     ap.add_argument("--rate", type=float, help="speech rate, 0.0-1.0; saved")
     ap.add_argument("--symbol-level", choices=("none", "some", "most", "all"), help="punctuation level; saved")
@@ -63,12 +63,12 @@ def main(argv=None) -> int:
     speech = None
     if args.no_speech:
         speech = LogSpeech(level)
-    elif conf["speech"]["synth"] == "espeak":
+    elif conf["speech"]["synth"] != "system":
+        from . import synth
         try:
-            from .espeak import EspeakSpeech
-            speech = EspeakSpeech(conf["speech"]["voice"] or lang, conf["speech"]["rate"], level)
+            speech = synth.make(conf["speech"]["synth"], conf["speech"]["voice"], conf["speech"]["rate"], level, lang)
         except Exception as e:
-            print(f"eSpeak NG: {e}; using the system voices", file=sys.stderr)
+            print(f"{conf['speech']['synth']}: {e}; using the system voices", file=sys.stderr)
     if speech is None:
         speech = Speech(conf["speech"]["voice"], conf["speech"]["rate"], level)
     reader = ScreenReader(speech, conf, system=ax.Element.system_wide())

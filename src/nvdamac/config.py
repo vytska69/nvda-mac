@@ -16,7 +16,7 @@ DEFAULTS = {
     "general": {"language": "auto"},
     "profileTriggers": {},          # app name (lower case) -> profile name
     "speech": {
-        "synth": "system",          # system (AVSpeechSynthesizer) or espeak (eSpeak NG, NVDA's default)
+        "synth": "system",          # system (AVSpeechSynthesizer), espeak (eSpeak NG, NVDA's default) or nvSpeechPlayer
         "voice": None,              # a voice language ("lt-LT") or identifier; None: the system's
         "rate": None,               # 0.0-1.0; None: the system's
         "symbolLevel": "some",      # none, some, most, all

@@ -21,6 +21,7 @@
 "Capital pitch change percentage": "Zmeniť výšku hlasu pri čítaní veľkých písmen v percentách",
 "Configuration profiles": "Konfiguračné profily",
 "Configuration saved": "Nastavenia uložené.",
+"Could not load the %s synthesizer.": "Nie je možné spustiť hlasový výstup \"%s\".",
 "Document review": "Prezeranie dokumentu",
 "E&xit": "U&končiť",
 "Edge of table": "Okraj tabuľky",

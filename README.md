@@ -117,6 +117,14 @@ higher pitch. With the mouse, what is under the pointer is read. Announcements a
 Emoji and other Unicode symbols are read by name in every language, from the Unicode Consortium's
 CLDR data as NVDA does (nvaccess/nvda-cldr).
 
+### Synthesisers
+
+NVDA+N › Synthesizer (or `--synth`): the macOS voices, **eSpeak NG** (`brew install espeak-ng`,
+NVDA's default) or **NV Speech Player**, NV Access's Klatt formant synthesiser
+(nvaccess/NVSpeechPlayer, voices Adam, Benjamin, Caleb, David). NV Speech Player uses eSpeak NG for
+the phonemes, so it needs eSpeak NG too; its C++ engine is built when the app is made, or on first use
+(needs the Xcode command line tools).
+
 ### Speech dictionaries
 
 NVDA's format and file: `~/Library/Application Support/nvda-mac/speechDicts/default.dic`, one entry

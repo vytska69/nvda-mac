@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "Pourcentage de changement de hauteur pour indiquer les &majuscules",
 "Configuration profiles": "Profils de configuration",
 "Configuration saved": "Configuration sauvegardée",
+"Could not load the %s synthesizer.": "Impossible de charger le synthétiseur %s.",
 "Document review": "Revue du document",
 "E&xit": "&Quitter",
 "Edge of table": "Bordure de tableau",

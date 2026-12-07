@@ -18,6 +18,7 @@
 "Capital pitch change percentage": "ភាគរយនៃការផ្លាស់ប្ដូរសំឡេងធូរ ឬតឹង",
 "Configuration profiles": "ប្រវត្តិរចនាសម្ព័ន្ធ",
 "Configuration saved": "ការកំណត់ត្រូវបានរក្សាទុក",
+"Could not load the %s synthesizer.": "មិនអាចផ្ទុកកម្មវិធីសំឡេងសំយោគ %s បានទេ។",
 "Document review": "ការត្រួតពិនិត្យឯកសារ",
 "E&xit": "ចេញ ក្រៅ (&x)",
 "Edge of table": "ចំកណ្ដាលនៃតារាង",

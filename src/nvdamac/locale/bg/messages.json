@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "Увеличаване на височината за главни букви (в проценти)",
 "Configuration profiles": "Конфигурационни профили",
 "Configuration saved": "Настройките са запазени",
+"Could not load the %s synthesizer.": "Синтезаторът %s не може да бъде зареден.",
 "Document review": "Преглед на документа",
 "E&xit": "Из&ход",
 "Edge of table": "Край на таблицата",

@@ -290,7 +290,9 @@ def test_elements_list_find_and_menu():
     r.handle_key("nvda+f3")
     assert speech.spoken[-1] == "text home not found"      # quotes fall below punctuation level some
     r.handle_key("nvda+n")
-    assert speech.spoken[-1].startswith("NVDA Language")
+    assert speech.spoken[-1].startswith("NVDA Synthesizer macOS")
+    r.handle_key("downArrow")
+    assert speech.spoken[-1].startswith("Language")
     r.handle_key("downArrow"); r.handle_key("downArrow"); r.handle_key("downArrow")
     assert speech.spoken[-1] == "Punctuation slash symbol level some"
     r.handle_key("rightArrow")
@@ -527,3 +529,23 @@ def test_gestures_ini_remaps(tmp_path, monkeypatch):
     reader = ScreenReader(LogSpeech())
     assert reader.gestures.get("nvda+shift+t") == "report_time"
     assert "nvda+f12" not in reader.gestures
+
+
+def test_nv_speech_player_renders_speech(tmp_path, monkeypatch):
+    import ctypes
+    import shutil
+    import pytest
+    from nvdamac.espeak import find_library
+    if not (find_library() or ctypes.util.find_library("espeak-ng")) or not (shutil.which("c++") or shutil.which("clang++")):
+        pytest.skip("needs eSpeak NG and a C++ compiler")
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    from nvdamac.speechplayer import SpeechPlayerSpeech
+    s = SpeechPlayerSpeech(output=False)
+    started = []
+    s.speak("Hello world.", started=lambda: started.append(True))
+    buf = (ctypes.c_short * 512)()
+    total = 0
+    while (n := s._render(512, ctypes.addressof(buf))) > 0:
+        total += n
+    assert total > 16000 * 0.3 and started == [True]
+    assert [name for name, _ in SpeechPlayerSpeech.voices()] == ["Adam", "Benjamin", "Caleb", "David"]

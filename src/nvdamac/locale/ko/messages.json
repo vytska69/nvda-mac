@@ -18,6 +18,7 @@
 "Capital pitch change percentage": "대문자 음높이 변경율",
 "Configuration profiles": "환경 설정 프로필",
 "Configuration saved": "환경 저장됨",
+"Could not load the %s synthesizer.": "%s 음성 엔진 활성화 실패.",
 "Document review": "문서 탐색 모드",
 "E&xit": "종료 (&X)",
 "Edge of table": "표 가장자리",

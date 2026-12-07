@@ -14,6 +14,7 @@
 "Capital pitch change percentage": "Porcentaje de Cambio en el tono para Mayúsculas",
 "Configuration profiles": "Perfiles de Configuración",
 "Configuration saved": "Configuración guardada",
+"Could not load the %s synthesizer.": "No se pudo cargar el sintetizador %s.",
 "Document review": "Revisión de documentos",
 "E&xit": "&Salir",
 "Edge of table": "Borde de la tabla",

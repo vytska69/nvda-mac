@@ -21,6 +21,7 @@
 "Capital pitch change percentage": "Процент изменения высоты для заглавных",
 "Configuration profiles": "Профили конфигурации",
 "Configuration saved": "Конфигурация сохранена",
+"Could not load the %s synthesizer.": "Не удалось загрузить синтезатор %s.",
 "Document review": "Документ",
 "E&xit": "В&ыход",
 "Edge of table": "Граница таблицы",

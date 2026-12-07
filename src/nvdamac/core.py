@@ -612,6 +612,21 @@ class ScreenReader:
             conf["general"]["language"] = lang
             i18n.set_language(lang)
 
+        def set_synth(name):
+            from . import synth
+            from .i18n import resolve
+            try:
+                speech = synth.make(name, None, conf["speech"]["rate"], conf["speech"]["symbolLevel"],
+                                    resolve(conf["general"]["language"]))
+            except Exception as e:
+                log.warning("synthesizer %s: %s", name, e)
+                self.say(_("Could not load the %s synthesizer.") % synth.NAMES[name])
+                return
+            self.speech.cancel()
+            speech.enabled = self.speech.enabled
+            self.speech = speech
+            conf["speech"]["synth"], conf["speech"]["voice"] = name, None
+
         def set_voice(voice):
             conf["speech"]["voice"] = voice
             self.speech.set_voice(voice)
@@ -629,7 +644,10 @@ class ScreenReader:
             return apply
 
         on_off = lambda v: _("on") if v else _("off")  # noqa: E731
+        from . import synth
         items = [
+            Setting(_label("&Synthesizer:"), list(synth.SYNTHS), conf["speech"]["synth"], set_synth,
+                    lambda v: synth.NAMES[v]),
             Setting(_label("&Language"), ["auto"] + i18n.available_languages(), conf["general"]["language"], set_language,
                     lambda v: _("User default") if v == "auto" else v),
             Setting(_label("&Voice"), voices, conf["speech"]["voice"], set_voice,

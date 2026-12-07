@@ -18,6 +18,7 @@
 "Capital pitch change percentage": "大文字のピッチ変更率",
 "Configuration profiles": "設定プロファイル",
 "Configuration saved": "設定情報を保存しました",
+"Could not load the %s synthesizer.": "音声エンジン %s を読み込めません。",
 "Document review": "ドキュメントレビュー",
 "E&xit": "終了(&X)",
 "Edge of table": "テーブルの端",

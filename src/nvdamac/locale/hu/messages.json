@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "Han&gmagasság változtatása nagybetűknél százalékban",
 "Configuration profiles": "Profilok",
 "Configuration saved": "A beállítások elmentve.",
+"Could not load the %s synthesizer.": "Nem lehet betölteni a(z) %s beszédszintetizátort.",
 "Document review": "Dokumentumáttekintés",
 "E&xit": "&kilépés",
 "Edge of table": "a táblázat széle",

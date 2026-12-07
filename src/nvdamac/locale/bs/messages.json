@@ -20,6 +20,7 @@
 "Capital pitch change percentage": "Procenat promjene visine glasa za velika slova",
 "Configuration profiles": "Konfiguracijski profili",
 "Configuration saved": "Konfiguracija je spremljena",
+"Could not load the %s synthesizer.": "Nije moguće učitati %s sintezu.",
 "Document review": "Pregled dokumenata",
 "E&xit": "&Izlaz",
 "Edge of table": "Ivica tabele",

@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "&درصدِ تغییرِ زیر و بمیِ صدای حروفِ بزرگ",
 "Configuration profiles": "پروفایل‌های پیکربندی",
 "Configuration saved": "تنظیمات ذخیره شد",
+"Could not load the %s synthesizer.": "نتوانستم موتورِ سخن‌گوی %s را بارگذاری کنم.",
 "Document review": "بازبینیِ سند",
 "E&xit": "&خروج",
 "Edge of table": "لبه‌ی جدول",

@@ -33,7 +33,7 @@ def used_messages():
                 continue
             name = node.func.id if isinstance(node.func, ast.Name) else node.func.attr
             args = [a.value if isinstance(a, ast.Constant) and isinstance(a.value, str) else None for a in node.args]
-            if name in ("_", "N_") and args[:1] and args[0]:
+            if name in ("_", "N_", "_label") and args[:1] and args[0]:
                 found.add(("", args[0], ""))
             elif name == "pgettext" and len(args) >= 2 and args[0] and args[1]:
                 found.add((args[0], args[1], ""))

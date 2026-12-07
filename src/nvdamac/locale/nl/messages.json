@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "Percentage toonhoogteverandering bij hoofdletters",
 "Configuration profiles": "Configuratieprofielen",
 "Configuration saved": "Configuratie opgeslagen",
+"Could not load the %s synthesizer.": "De synthesizer %s kon niet geladen worden.",
 "Document review": "Documentoverzichtmodus",
 "E&xit": "A&fsluiten",
 "Edge of table": "Tabelrand",

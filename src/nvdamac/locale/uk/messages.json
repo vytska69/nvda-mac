@@ -21,6 +21,7 @@
 "Capital pitch change percentage": "Змінювати висоту голосу для великих літер у відсотках",
 "Configuration profiles": "Конфігураційні профілі",
 "Configuration saved": "Конфігурацію збережено",
+"Could not load the %s synthesizer.": "Не вдалося завантажити синтезатор %s.",
 "Document review": "Режим перегляду документа",
 "E&xit": "В&ихід",
 "Edge of table": "Межа таблиці",

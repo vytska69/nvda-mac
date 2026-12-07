@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "Procent ændring i tonehøjde",
 "Configuration profiles": "Indstillingsprofiler",
 "Configuration saved": "konfiguration gemt",
+"Could not load the %s synthesizer.": "Kunne ikke indlæse talesyntesen %s.",
 "Document review": "dokumentlæsning",
 "E&xit": "&Afslut",
 "Edge of table": "Kant af tabel",

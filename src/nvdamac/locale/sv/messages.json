@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "Versaltonhöjning",
 "Configuration profiles": "Konfigurationsprofiler",
 "Configuration saved": "Konfigurationen sparad",
+"Could not load the %s synthesizer.": "Kunde inte starta talsyntesen %s.",
 "Document review": "Dokumentgranskning",
 "E&xit": "A&vsluta",
 "Edge of table": "Tabellkant",

@@ -14,6 +14,7 @@
 "Capital pitch change percentage": "Balso aukščio pokytis, tariant didžiąsias raides",
 "Configuration profiles": "Konfigūracijos profiliai",
 "Configuration saved": "Parametrai įrašyti",
+"Could not load the %s synthesizer.": "Nepavyko susisiekti su sintezatoriumi „%s“.",
 "Document review": "Dokumento peržiūra",
 "E&xit": "&Baigti darbą",
 "Edge of table": "Lentelės kraštas",

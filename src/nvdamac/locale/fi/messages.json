@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "Äänenkorkeuden muutos prosentteina isoille kirjaimille",
 "Configuration profiles": "Asetusprofiilit",
 "Configuration saved": "Asetukset tallennettu",
+"Could not load the %s synthesizer.": "Syntetisaattoria %s ei voitu ladata.",
 "Document review": "Asiakirjan tarkastelu",
 "E&xit": "&Sulje",
 "Edge of table": "Taulukon reuna",

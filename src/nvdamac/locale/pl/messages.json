@@ -21,6 +21,7 @@
 "Capital pitch change percentage": "&Stopień zmiany wysokości dla wielkich liter w procentach",
 "Configuration profiles": "Profile konfiguracji",
 "Configuration saved": "Ustawienia zapisane",
+"Could not load the %s synthesizer.": "Nie można załadować syntezatora %s.",
 "Document review": "Przegląd dokumentu",
 "E&xit": "&Wyjście",
 "Edge of table": "Koniec tabeli",

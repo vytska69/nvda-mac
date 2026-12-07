@@ -8,7 +8,7 @@ live regions, the NVDA menu with settings, eSpeak NG, braille through BRLTTY, NV
 an app bundle, the review cursor, OCR (Vision), speech dictionaries, emoji names (CLDR), the
 Add-on Store, app modules, configuration profiles, gestures.ini, review modes (object, document,
 screen), formatting, clipboard and battery reports, input help, sleep mode, braille keys and routing,
-bulk attribute reads.
+bulk attribute reads, NV Speech Player.
 
 Next, roughly in order:
 

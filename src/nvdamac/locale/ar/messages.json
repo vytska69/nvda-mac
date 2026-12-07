@@ -23,6 +23,7 @@
 "Capital pitch change percentage": "نسبة حدة النطق للأحرف الكبيرة",
 "Configuration profiles": "الأوضاع",
 "Configuration saved": "حُفِظَت التعديلات بنجاح",
+"Could not load the %s synthesizer.": "يتعذّر تحميل آلة النطق %s.",
 "Document review": "استعراض المستند",
 "E&xit": "ال&خروج من البرنامج",
 "Edge of table": "حافة الجدول",

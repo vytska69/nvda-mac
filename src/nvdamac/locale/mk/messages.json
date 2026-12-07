@@ -14,6 +14,7 @@
 "Capital pitch change percentage": "процентуална разлика во висината на гласот при изговор на големи букви",
 "Configuration profiles": "Конфигурациски профили",
 "Configuration saved": "конфигурацијата е сочувана",
+"Could not load the %s synthesizer.": "синтетизаторот %s неможе да се вчита.",
 "Document review": "преглед на документот",
 "E&xit": "&Излези",
 "Edge of table": "Крај на табелата",

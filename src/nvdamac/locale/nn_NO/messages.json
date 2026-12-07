@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "Stor bokstav - endringsprosent i tonehøgd",
 "Configuration profiles": "Konfigurasjonsprofilar",
 "Configuration saved": "Konfigurasjon lagra",
+"Could not load the %s synthesizer.": "Kan ikkje laste %s talesyntese.",
 "Document review": "Dokumentgjennomgang",
 "E&xit": "&Avslutt",
 "Edge of table": "Kanten av tabell",

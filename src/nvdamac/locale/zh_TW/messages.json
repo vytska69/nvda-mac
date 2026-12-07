@@ -18,6 +18,7 @@
 "Capital pitch change percentage": "大寫字母音調改變百分比",
 "Configuration profiles": "組態設定檔",
 "Configuration saved": "組態存好了",
+"Could not load the %s synthesizer.": "無法載入 %s 合成器。",
 "Document review": "文件檢閱",
 "E&xit": "結束(&X)",
 "Edge of table": "表格的邊緣了",

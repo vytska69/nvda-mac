@@ -20,6 +20,7 @@
 "Capital pitch change percentage": "שינוי גובה הדיבור באחוזים בעת הקראת רישיות",
 "Configuration profiles": "פרופילי תצורה",
 "Configuration saved": "ההגדרות נשמרו",
+"Could not load the %s synthesizer.": "לא ניתן להפעיל את מנוע הדיבור %s.",
 "Document review": "סקירת המסמכים",
 "E&xit": "יציאה",
 "Edge of table": "גבול טבלה",

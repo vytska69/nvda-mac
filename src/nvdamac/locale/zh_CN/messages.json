@@ -18,6 +18,7 @@
 "Capital pitch change percentage": "大写时音高变化的百分比(&P)",
 "Configuration profiles": "配置管理",
 "Configuration saved": "配置已保存",
+"Could not load the %s synthesizer.": "语音合成器 %s 加载失败。",
 "Document review": "文档查看模式",
 "E&xit": "退出(&X)",
 "Edge of table": "表格边缘",

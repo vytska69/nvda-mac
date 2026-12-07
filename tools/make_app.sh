@@ -9,6 +9,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 dest=${1:-$here/dist}
 python=${PYTHON:-$(command -v python3)}
 "$python" -c "import nvdamac" || { echo "install first: $python -m pip install -e ."; exit 1; }
+"$python" -m nvdamac.speechplayer.build || echo "NV Speech Player not built (no C++ compiler); it builds on first use"
 version=$("$python" -c "import nvdamac; print(nvdamac.__version__)")
 app="$dest/NVDA for Mac.app"
 rm -rf "$app"

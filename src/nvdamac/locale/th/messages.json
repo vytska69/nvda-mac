@@ -6,6 +6,7 @@
 "&Save configuration": "บันทึกการตั้งค่า",
 "&Synthesizer:": "&เสียงสังเคราะห์",
 "&Voice": "&เสียง",
+"Could not load the %s synthesizer.": "ไม่สามารถโหลดเสียงสังเคราะห์ %s ได้",
 "E&xit": "&ออก",
 "Elements List": "รายชื่อขององค์ประกอบ",
 "Enable mouse &tracking": "เปิด&ติดตามเมาส์",

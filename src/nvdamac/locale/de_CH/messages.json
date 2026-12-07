@@ -14,6 +14,7 @@
 "Capital pitch change percentage": "Stimme bei Grossbuchstaben anheben",
 "Configuration profiles": "Konfigurationsprofile",
 "Configuration saved": "Konfiguration gespeichert",
+"Could not load the %s synthesizer.": "Die Sprachausgabe %s konnte nicht geladen werden.",
 "Document review": "Dokumentbetrachter",
 "E&xit": "&Beenden",
 "Edge of table": "Tabellenrand",

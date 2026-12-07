@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "Büyük harflerde ses perdesi değişim yüzdesi",
 "Configuration profiles": "Konfigürasyon profilleri",
 "Configuration saved": "Konfigürasyon kaydedildi",
+"Could not load the %s synthesizer.": "%s Sentezleyicisi yüklenemiyor.",
 "Document review": "Belge incelemesi",
 "E&xit": "&Çıkış",
 "Edge of table": "Tablo sınırı",

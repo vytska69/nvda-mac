@@ -14,6 +14,7 @@
 "Capital pitch change percentage": "Sprememba višine glasu pri velikih črkah v odstotkih",
 "Configuration profiles": "Profili konfiguracije",
 "Configuration saved": "Konfiguracija shranjena",
+"Could not load the %s synthesizer.": "Ni možno naložiti sinteze %s.",
 "Document review": "Pregled dokumenta",
 "E&xit": "Iz&hod",
 "Edge of table": "Rob tabele",

@@ -14,13 +14,18 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: python -m pip install -e '.[test]'
+        run: |
+          brew install espeak-ng
+          python -m pip install -e '.[test]'
+          python -m nvdamac.speechplayer.build
       - name: Unit tests
         run: python -m pytest -q
       - name: macOS modules import and the command line starts
         # CI has no Accessibility permission, so this only checks the PyObjC side loads.
         run: |
-          python -c "import nvdamac.ax, nvdamac.keyboard, nvdamac.macos, nvdamac.speech, nvdamac.espeak, nvdamac.braille, nvdamac.addons, nvdamac.addonstore, nvdamac.ocr, nvdamac.review, nvdamac.speechdict; print('imports ok')"
+          python -c "import nvdamac.ax, nvdamac.keyboard, nvdamac.macos, nvdamac.speech, nvdamac.espeak, nvdamac.braille, nvdamac.addons, nvdamac.addonstore, nvdamac.ocr, nvdamac.review, nvdamac.speechdict, nvdamac.speechplayer, nvdamac.synth; print('imports ok')"
           bash tools/make_app.sh && ls "dist/NVDA for Mac.app/Contents/MacOS"
           nvdamac --help
           python -c "from nvdamac.speech import Speech; s = Speech('en-US'); s.speak('hello'); print('speech ok')"
+          python -c "from nvdamac.speechplayer import SpeechPlayerSpeech; s = SpeechPlayerSpeech(); s.speak('hello'); import time; time.sleep(1); print('nvSpeechPlayer ok')"
+          python -c "from nvdamac.espeak import EspeakSpeech; s = EspeakSpeech(); s.speak('hello'); print('espeak ok')"

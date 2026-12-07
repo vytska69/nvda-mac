@@ -19,6 +19,7 @@
 "Capital pitch change percentage": "Ποσοστό μεταβολής τόνου στα κεφαλαία",
 "Configuration profiles": "Προφίλ Διαμόρφωσης",
 "Configuration saved": "Η διαμόρφωση αποθηκεύθηκε",
+"Could not load the %s synthesizer.": "Δεν ήταν δυνατή η φόρτωση του συνθέτη φωνής %s.",
 "Document review": "Επισκόπηση εγγράφου",
 "E&xit": "Έ&ξοδος",
 "Edge of table": "Όριο πίνακα",

@@ -15,6 +15,7 @@
 "Capital pitch change percentage": "Том Үсэг хэлэх хоолойны өнгийг өөрчлөх тоо",
 "Configuration profiles": "Тохиргооны профайлууд",
 "Configuration saved": "Тохируулга хадгалагдлаа",
+"Could not load the %s synthesizer.": "Ярьдаг програм %s ажиллахгүй байна.",
 "Document review": "Баримт бичгийг хянаж үзэх",
 "E&xit": "&Гарах",
 "Edge of table": "Хүснэгтийн ирмэг",

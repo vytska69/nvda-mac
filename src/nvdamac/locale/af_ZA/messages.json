@@ -2,6 +2,7 @@
 "messages": {
 "&Save configuration": "&stoor konfigurasie",
 "&Synthesizer:": "&sintetiseerder",
+"Could not load the %s synthesizer.": "kon nie die %s sintetiseerder laai nie.",
 "E&xit": "gaan &uit",
 "Elements List": "elemente lys",
 "Error": "fout",
