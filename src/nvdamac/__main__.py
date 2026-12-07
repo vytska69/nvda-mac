@@ -102,6 +102,7 @@ def _main(argv=None) -> int:
     ap.add_argument("--no-keyboard", action="store_true", help="do not take key commands")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--check-screen-recording", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--check-input-monitoring", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--self-test", action="store_true",
                     help="check that the synthesisers, braille tables and translations load, then exit")
     args = ap.parse_args(argv)
@@ -125,6 +126,10 @@ def _main(argv=None) -> int:
             pass
     if args.self_test:
         return self_test()
+    if args.check_input_monitoring:
+        from .permissions import input_monitoring
+        print("yes" if input_monitoring() else "no")
+        return 0
     if args.check_screen_recording:
         from .permissions import screen_recording
         print("yes" if screen_recording() else "no")

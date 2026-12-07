@@ -25,11 +25,40 @@ def accessibility() -> bool:
 
 
 def input_monitoring() -> bool:
+    """Whether the keyboard can be watched. macOS often tells a running process about a new grant
+    only after a restart, so a real (listen-only) event tap is tried as well."""
     import Quartz as Q
     try:
-        return bool(Q.CGPreflightListenEventAccess())
+        if Q.CGPreflightListenEventAccess():
+            return True
     except Exception:
         return True
+    return _tap_works()
+
+
+def _tap_works() -> bool:
+    import Quartz as Q
+    try:
+        tap = Q.CGEventTapCreate(Q.kCGSessionEventTap, Q.kCGHeadInsertEventTap, Q.kCGEventTapOptionListenOnly,
+                                 Q.CGEventMaskBit(Q.kCGEventKeyDown), lambda *a: a[2], None)
+    except Exception:
+        return False
+    if tap is None:
+        return False
+    Q.CGEventTapEnable(tap, False)
+    return True
+
+
+def input_monitoring_fresh() -> bool:
+    """Asks a new process (this same program) too, which sees a grant made after this one started."""
+    if input_monitoring():
+        return True
+    try:
+        exe = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "nvdamac"]
+        out = subprocess.run(exe + ["--check-input-monitoring"], capture_output=True, text=True, timeout=20)
+        return out.stdout.strip().endswith("yes")
+    except Exception:
+        return False
 
 
 def screen_recording() -> bool:
@@ -162,7 +191,7 @@ def wait_for_all(speak: Callable[[str], None], pump: Callable[[float], None], _:
     speak(_("NVDA for Mac will start when it has the permissions it needs. VoiceOver reads System "
             "Settings until then."))
     for kind in ("accessibility", "input", "screen"):
-        check = {"accessibility": accessibility, "input": input_monitoring, "screen": screen_recording_fresh}[kind]
+        check = {"accessibility": accessibility, "input": input_monitoring_fresh, "screen": screen_recording_fresh}[kind]
         if check():
             continue
         request(kind)
@@ -172,6 +201,6 @@ def wait_for_all(speak: Callable[[str], None], pump: Callable[[float], None], _:
             if time.monotonic() - last > 45:
                 last = time.monotonic()
                 speak(messages[kind])
-            pump(2.0 if kind == "screen" else 1.0)
+            pump(1.0 if kind == "accessibility" else 3.0)
         log.info("%s permission allowed", kind)
     return started_voiceover
