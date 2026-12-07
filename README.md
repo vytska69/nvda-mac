@@ -526,6 +526,20 @@ python3 tools/import_cldr.py ../nvda-cldr ../cldr
 
 Any new spoken message should be NVDA's own English message, so NVDA's translations apply to it.
 
+## Signed, notarised builds
+
+With the maintainer's Apple Developer ID in the repository's secrets, the installers are signed with
+it and notarised by Apple: they open without warnings, and macOS keeps NVDA for Mac's permissions
+from one version to the next. One command on the maintainer's Mac puts the certificate and the
+notarisation login straight from the keychain into the secrets (`brew install gh` and `gh auth login`
+first; nothing is shown or left on disk):
+
+```sh
+bash tools/upload_signing_secrets.sh
+```
+
+Without the secrets the installers are signed ad hoc, as before.
+
 ## Development
 
 ```sh
