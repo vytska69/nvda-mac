@@ -35,19 +35,48 @@ def _wait_for_accessibility(speech) -> None:
     import time
     from . import ax
     from .macos import open_settings
-    message = i18n._("NVDA for Mac needs Accessibility permission. In the System Settings window that opened, "
-                     "turn on NVDA for Mac under Accessibility. NVDA starts as soon as it is allowed.")
+    # macOS lets only the user give this permission, and NVDA cannot read System Settings before it
+    # has it: VoiceOver is started to read the way there, and stopped again once NVDA runs.
+    started_voiceover = _start_voiceover()
+    message = i18n._("NVDA for Mac needs Accessibility permission. VoiceOver is on to help you: in the System "
+                     "Settings window that opened, turn on NVDA for Mac under Accessibility. NVDA starts as soon "
+                     "as it is allowed, and VoiceOver turns off.") if started_voiceover else \
+        i18n._("NVDA for Mac needs Accessibility permission. In the System Settings window that opened, "
+               "turn on NVDA for Mac under Accessibility. NVDA starts as soon as it is allowed.")
     open_settings("Privacy_Accessibility")
     logging.getLogger(__name__).warning("waiting for the Accessibility permission")
     last = 0.0
     while not ax.trusted(prompt=False):
-        if time.monotonic() - last > 30:
+        if time.monotonic() - last > 45:
             last = time.monotonic()
             try:
                 speech.speak(message)
             except Exception:
                 _speak_failure(message)
         _pump(1.0)
+    if started_voiceover:
+        _stop_voiceover()
+
+
+def _voiceover_running() -> bool:
+    import subprocess
+    return subprocess.run(["pgrep", "-x", "VoiceOver"], capture_output=True).returncode == 0
+
+
+def _start_voiceover() -> bool:
+    """Starts VoiceOver (needs no permission); True if NVDA started it, so NVDA stops it later."""
+    import subprocess
+    if _voiceover_running():
+        return False
+    result = subprocess.run(["open", "/System/Library/CoreServices/VoiceOver.app"], capture_output=True)
+    return result.returncode == 0
+
+
+def _stop_voiceover() -> None:
+    import subprocess
+    subprocess.run(["osascript", "-e", 'tell application "VoiceOver" to quit'], capture_output=True, timeout=10)
+    if _voiceover_running():
+        subprocess.run(["killall", "VoiceOver"], capture_output=True)
 
 
 def _pump(seconds: float) -> None:

@@ -324,6 +324,22 @@ def run(reader, use_keyboard=True):
         return ocr.recognize(frame)
     reader.ocr_recognize = recognize
 
+    def capture_allowed():
+        import Quartz as Q
+        try:
+            return bool(Q.CGPreflightScreenCaptureAccess())
+        except Exception:
+            return True
+
+    def request_capture():
+        import Quartz as Q
+        try:
+            Q.CGRequestScreenCaptureAccess()
+        except Exception:
+            pass
+        open_settings("Privacy_ScreenCapture")
+    reader.screen_capture_allowed, reader.request_screen_capture = capture_allowed, request_capture
+
     def recognize_element(element):
         frame = ocr.element_frame(element)
         if frame is None or frame[2] * frame[3] < 16 or frame[2] * frame[3] > 250000:

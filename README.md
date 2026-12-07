@@ -16,8 +16,14 @@ not yet been used with real apps; expect bugs, and please report them.
 later), `x86_64` for Intel Macs. Open the .dmg and drag NVDA for Mac to Applications (or run the
 .pkg). Everything is inside: Python, eSpeak NG with its voices, NV Speech Player, liblouis with
 NVDA's braille tables; nothing else to install. The app is not notarised by Apple: the first time,
-Control-click it in Applications and choose Open. Then allow it in System Settings › Privacy &
-Security › Accessibility and Input Monitoring (and Screen Recording for OCR). Its log is
+Control-click it in Applications and choose Open.
+
+macOS lets only you give a screen reader its permissions (no app can give them to itself). On the
+first start NVDA for Mac turns VoiceOver on, opens System Settings at Accessibility and says what to
+do: turn on NVDA for Mac there, and NVDA starts and turns VoiceOver off again. Then it asks for
+Input Monitoring (the keyboard) the same way; by then NVDA itself reads System Settings. Screen
+Recording is asked for only when you first use OCR (NVDA+R) or the magnifier. NVDA for Mac does not
+use Photos, contacts or other personal data: refuse any such request. Its log is
 `~/Library/Logs/nvda-mac.log`.
 
 From source:

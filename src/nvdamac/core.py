@@ -789,6 +789,8 @@ class ScreenReader(MoreCommands):
         if self.curtain is not None:
             self.say(_("Screen curtain enabled"))
             return
+        if not self._need_capture():
+            return
         try:
             from .magnifier import Magnifier
             settings = self.conf.setdefault("magnifier", {"zoom": 2.0, "filter": "normal"})
@@ -1222,10 +1224,28 @@ class ScreenReader(MoreCommands):
         if new and len(new) < 5000:
             self.speech.speak(new, interrupt=False)
 
+    screen_capture_allowed: Optional[Callable[[], bool]] = None     # set by macos.run
+    request_screen_capture: Optional[Callable[[], None]] = None
+
+    def _can_capture(self) -> bool:
+        """Screen Recording is asked for only when the user asks for something that needs it (OCR, the
+        magnifier); features that would use it on their own wait until it is allowed."""
+        return self.screen_capture_allowed is None or self.screen_capture_allowed()
+
+    def _need_capture(self) -> bool:
+        if self._can_capture():
+            return True
+        if self.request_screen_capture:
+            self.request_screen_capture()
+        self.say(_("NVDA for Mac needs Screen Recording for this. In the System Settings window that opened, "
+                   "turn on NVDA for Mac under Screen Recording."))
+        return False
+
     def _label_unlabeled(self, element: Any) -> None:
         """A control with no name: its picture is recognised and the text read (as VoiceOver's screen
         recognition does for unlabeled buttons)."""
-        if not self.conf.get("ocr", {}).get("labelUnlabeledControls", True) or self.ocr_element is None:
+        if not self.conf.get("ocr", {}).get("labelUnlabeledControls", True) or self.ocr_element is None \
+                or not self._can_capture():
             return
         if element.role not in ("AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton",
                                 "AXImage", "AXMenuBarItem", "AXCell") or name_text(element):
@@ -1254,7 +1274,8 @@ class ScreenReader(MoreCommands):
             return
         self._warned_inaccessible = self._warned_inaccessible | {self.app_name}
         self.speech.speak(_("This app shows nothing to screen readers. NVDA+R reads the screen."), interrupt=False)
-        if self.conf.get("ocr", {}).get("autoRecognizeInaccessible", True) and self.ocr_recognize is not None:
+        if self.conf.get("ocr", {}).get("autoRecognizeInaccessible", True) and self.ocr_recognize is not None \
+                and self._can_capture():
             self.navigator = window
             self.cmd_ocr()
 
@@ -1959,7 +1980,7 @@ class ScreenReader(MoreCommands):
     def cmd_ocr(self):
         """NVDA+R: recognise the text of the navigator object (or its window) and read it in browse mode."""
         target = self.navigator or self.focus
-        if target is None or self.ocr_recognize is None:
+        if target is None or self.ocr_recognize is None or not self._need_capture():
             return
         self.say(_("Recognizing"))
 
