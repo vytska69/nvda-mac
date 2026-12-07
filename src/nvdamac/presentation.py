@@ -146,6 +146,12 @@ def heading_level(element: Any) -> int:
 
 
 def name_text(element: Any) -> str:
+    if element.role == "AXRow":
+        # Rows (System Settings' sidebar, Finder, Mail) are named by the text in their cells; a
+        # row's own description is often the whole list's ("Sidebar").
+        text = descendant_text(element)
+        if text:
+            return text
     for attribute in ("AXTitle", "AXDescription"):
         text = element.get(attribute)
         if isinstance(text, str) and text.strip():

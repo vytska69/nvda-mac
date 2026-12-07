@@ -1257,3 +1257,20 @@ def test_espeak_speaks_without_crashing(tmp_path, monkeypatch):
     while (n := s._render(512, ctypes.addressof(buf))) > 0:
         total += n
     assert total > 20000 and started == [True] and s.last_audio > 0
+
+
+def test_sidebar_selection_is_followed():
+    """System Settings' sidebar keeps the focus on the outline; the arrows move the selection."""
+    rows = [Fake("AXRow", [Fake("AXCell", [text(name)])], AXDescription="Sidebar", AXIndex=i)
+            for i, name in enumerate(("Wi-Fi", "Bluetooth", "Network"))]
+    outline = Fake("AXOutline", rows, AXDescription="Sidebar")
+    outline.attrs["AXRows"] = rows
+    r, speech = reader()
+    r.focus_changed(outline)
+    r.selection_moved(outline, [rows[1]])
+    assert speech.spoken[-1].startswith("Bluetooth") and "2 of 3" in speech.spoken[-1]
+    r.selection_moved(outline, [rows[2]])          # focus is now the row: still followed
+    assert speech.spoken[-1].startswith("Network") and "3 of 3" in speech.spoken[-1]
+    other = Fake("AXOutline", [Fake("AXRow", [Fake("AXCell", [text("Elsewhere")])])])
+    r.selection_moved(other, other.attrs["AXChildren"])
+    assert "Elsewhere" not in speech.spoken[-1]

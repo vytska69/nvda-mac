@@ -1153,6 +1153,24 @@ class ScreenReader(MoreCommands):
                 getattr(obj, "event_" + name, lambda: default())()
         call(0)
 
+    def selection_moved(self, container: Any, selected: list) -> None:
+        """A list's, table's or sidebar's selection moved. Read the selected row when the focus is
+        on that list or on one of its rows (the arrow keys move the selection, not the focus)."""
+        if not selected:
+            return
+        row, focus = selected[0], self.focus
+        if focus is not None and focus == row:
+            return
+        inside = focus is None or focus == container
+        node = focus
+        for _depth in range(4):
+            if inside or node is None:
+                break
+            node = node.get("AXParent")
+            inside = node is not None and node == container
+        if inside:
+            self.focus_changed(row)
+
     def focus_changed(self, element: Any) -> None:
         if element is None or self.app_name in self.sleeping_apps:
             return

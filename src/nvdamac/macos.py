@@ -184,12 +184,8 @@ class Apps(NSObject):
             elif name in ("AXSelectedRowsChanged", "AXSelectedCellsChanged"):
                 # A list's or sidebar's selection moved (System Settings, Finder, Mail): read the
                 # selected row when that list has the focus, as NVDA reads list items.
-                focus = self.reader.focus
-                if focus is not None and focus == element:
-                    attr = "AXSelectedRows" if name == "AXSelectedRowsChanged" else "AXSelectedCells"
-                    selected = element.get(attr) or []
-                    if selected:
-                        self.reader.focus_changed(selected[0])
+                attr = "AXSelectedRows" if name == "AXSelectedRowsChanged" else "AXSelectedCells"
+                self.reader.selection_moved(element, element.get(attr) or [])
             elif name == "AXSelectedChildrenChanged":
                 selected = element.get("AXSelectedChildren") or []
                 if selected:
@@ -428,6 +424,14 @@ def run(reader, use_keyboard=True):
     def poll_focus():
         try:
             focus = system_wide.get("AXFocusedUIElement")
+            if focus is not None and focus.role in ("AXOutline", "AXTable", "AXList"):
+                # A list that keeps the focus while its selection moves (System Settings' sidebar):
+                # follow the selected row even when no notification comes.
+                rows = focus.get("AXSelectedRows") or focus.get("AXSelectedChildren") or []
+                if rows and not (last_seen.get("row") is not None and rows[0] == last_seen["row"]):
+                    last_seen["row"], last_seen["focus"] = rows[0], focus
+                    reader.selection_moved(focus, rows)
+                    return
             if focus is not None and not (last_seen["focus"] is not None and focus == last_seen["focus"]):
                 last_seen["focus"] = focus
                 current = reader.focus
