@@ -1017,3 +1017,30 @@ def test_magnifier_view_rect():
     assert view_rect((960, 540), (1920, 1080), 2.0) == (480, 270, 960, 540)
     assert view_rect((10, 10), (1920, 1080), 4.0) == (0, 0, 480, 270)                  # kept on screen
     assert view_rect((1919, 1079), (1920, 1080), 4.0) == (1440, 810, 480, 270)
+
+
+def test_math_is_read_as_words():
+    from nvdamac.mathspeech import speak
+
+    def m(sub, children=(), **attrs):
+        return Fake("AXGroup", list(children), subrole=sub, **attrs)
+
+    def ident(t): return m("AXMathIdentifier", AXValue=t)
+    def num(t): return m("AXMathNumber", AXValue=t)
+    def op(t): return m("AXMathOperator", AXValue=t)
+
+    x2 = m("AXMathSuperscript", [ident("x"), num("2")])
+    formula = m("AXDocumentMath", [x2, op("+"), m("AXMathFraction", [num("1"), num("2")]), op("="),
+                                   m("AXMathSquareRoot", [ident("π")])])
+    assert speak(formula) == "x squared plus 1 over 2 equals the square root of pi"
+    hard = m("AXMathFraction", [m("AXMathRow", [ident("a"), op("+"), ident("b")]), num("c")])
+    assert speak(hard) == "fraction, a plus b over c, end fraction"
+    r, speech = reader()
+    r.focus_changed(Fake("AXWebArea", [Fake("AXGroup", [text("Area is"), formula])]))
+    r.browse_top()
+    assert "math x squared plus" in speech.spoken[-1]
+    r.handle_key("rightArrow")
+    while r.buffer.segment is None or "math" not in r.buffer.segment.kinds:
+        r.handle_key("rightArrow")
+    r.handle_key("enter")
+    assert r.virtual_document and "  x squared" in r.buffer.text

@@ -1240,6 +1240,11 @@ class ScreenReader:
         if self.virtual_document:
             self._click_document_text()
             return
+        seg = self.buffer.segment
+        if seg is not None and "math" in seg.kinds:
+            from .mathspeech import parts
+            self.show_document(parts(seg.element))       # the formula part by part; Escape returns
+            return
         element = line.element
         if is_focus_mode_element(element):
             if hasattr(element, "focus"):

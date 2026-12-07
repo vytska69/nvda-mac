@@ -140,6 +140,13 @@ class Line:
 
 
 def _kinds(node: Any) -> set:
+    from .mathspeech import is_math
+    if is_math(node):
+        return {"math"}
+    return _kinds_of(node)
+
+
+def _kinds_of(node: Any) -> set:
     role, subrole = node.role, node.subrole
     kinds = set()
     if role == "AXHeading":
@@ -225,6 +232,12 @@ class _Builder:
         if hasattr(node, "prefetch"):
             node.prefetch(PREFETCH)
         role, subrole = node.role, node.subrole
+        from .mathspeech import is_math
+        if is_math(node):
+            # A formula is one piece of the line, read as words; Enter opens it part by part.
+            from .mathspeech import speak
+            self.add(speak(node) or name_text(node), node, prefix=_("math"))
+            return
         if role == "AXStaticText":
             value = str(node.get("AXValue", "") or "")
             if value.strip():

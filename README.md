@@ -91,6 +91,10 @@ The NVDA key is **Control+Option**. Browse mode needs no NVDA key: it is the arr
 Shift with any quick navigation key goes backwards. A page that finishes loading is read from the
 top (say all), as NVDA does.
 
+Math (MathML in Safari, Chrome and other browsers) is read as words, as NVDA reads it with
+MathCAT: "x squared plus 1 over 2", "fraction, a plus b over c, end fraction"; Enter on a formula
+opens it part by part to read with the arrows.
+
 Also in browse mode, as NVDA: N / P (text after a block of links, text paragraph), Option+Up/Down
 (paragraphs), comma / Shift+comma (past the end / to the start of a list, table or landmark),
 Shift+arrows, Shift+Option+arrows, Shift+Home/End and Command+A select, Command+C copies;
