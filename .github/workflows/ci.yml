@@ -33,3 +33,4 @@ jobs:
           python -c "from nvdamac.system import MacSystem, dock_items, extras; s = MacSystem(); print('dock', len(dock_items(s.dock())), 'status menus', len(extras(s.all_apps())))"
           python -c "from nvdamac.viewer import ScreenCurtain; c = ScreenCurtain(); c.close(); print('curtain ok')"
           python -c "from nvdamac.capslock import CapsLockKey; k = CapsLockKey(); print('caps', k.active); k.restore(); import subprocess; print(subprocess.run(['hidutil','property','--get','UserKeyMapping'],capture_output=True,text=True).stdout.strip())"
+          python -c "from nvdamac.magnifier import Magnifier; m = Magnifier(lambda: (100, 100), lambda: None, lambda: None, zoom=3); m.update(); m.set_filter('inverted'); m.set_filter('grayscale'); m.update(); m.close(); print('magnifier ok')"

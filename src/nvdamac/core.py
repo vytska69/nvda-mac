@@ -105,6 +105,12 @@ GLOBAL_GESTURES = {
     "nvda+shift+u": "cycle_progress_bar_output",
     "nvda+shift+j": "toggle_delayed_descriptions",
     "nvda+shift+g": "toggle_mouse_audio_coordinates",
+    "nvda+shift+w": "toggle_magnifier",
+    "nvda+shift+equals": "magnifier_zoom_in",
+    "nvda+shift+minus": "magnifier_zoom_out",
+    "nvda+shift+i": "magnifier_cycle_filters",
+    "nvda+shift+l": "magnifier_overview",
+    "nvda+shift+y": "magnifier_cycle_tracking",
 }
 
 REVIEW_MODES = ("object", "document", "screen")
@@ -690,6 +696,93 @@ class ScreenReader:
         if mode in ("speak", "both") and (last is None or int(percent) // 10 != int(last) // 10):
             self.speech.speak(f"{int(percent)}%", interrupt=False)
         return True
+
+    # Magnifier (NVDA's keys and messages) ---------------------------------------------------------
+    magnifier: Any = None
+
+    def _magnifier_points(self):
+        def focus():
+            return self._center(self.focus)
+
+        def navigator():
+            return self._center(self.navigator)
+
+        def mouse():
+            return self.mouse_position() if self.mouse_position else None
+        return focus, mouse, navigator
+
+    def cmd_toggle_magnifier(self):
+        if self.magnifier is not None:
+            self.magnifier.close()
+            self.magnifier = None
+            self.say(pgettext("magnifier", "Magnifier disabled"))
+            return
+        if self.curtain is not None:
+            self.say(_("Screen curtain enabled"))
+            return
+        try:
+            from .magnifier import Magnifier
+            settings = self.conf.setdefault("magnifier", {"zoom": 2.0, "filter": "normal"})
+            self.magnifier = Magnifier(*self._magnifier_points(), zoom=settings.get("zoom", 2.0),
+                                       filter_name=settings.get("filter", "normal"))
+        except Exception:
+            log.exception("magnifier")
+            return
+        self.say(pgettext("magnifier", "Magnifier enabled"))
+
+    def _zoom(self, step: float):
+        from .magnifier import MAX_ZOOM, MIN_ZOOM, STEP
+        if self.magnifier is None:
+            if step > 0:
+                self.cmd_toggle_magnifier()
+            return
+        zoom = max(MIN_ZOOM, min(MAX_ZOOM, self.magnifier.zoom + step * STEP))
+        self.magnifier.zoom = zoom
+        self.conf.setdefault("magnifier", {})["zoom"] = zoom
+        self.say(pgettext("magnifier", "{zoomLevel}x").format(zoomLevel=f"{zoom:.1f}"))
+
+    def cmd_magnifier_zoom_in(self):
+        self._zoom(1)
+
+    def cmd_magnifier_zoom_out(self):
+        self._zoom(-1)
+
+    def cmd_magnifier_cycle_filters(self):
+        from .magnifier import FILTERS
+        if self.magnifier is None:
+            return
+        new = FILTERS[(FILTERS.index(self.magnifier.filter) + 1) % len(FILTERS)]
+        self.magnifier.set_filter(new)
+        self.conf.setdefault("magnifier", {})["filter"] = new
+        names = {"normal": pgettext("magnifier", "Normal"), "grayscale": pgettext("magnifier", "Grayscale"),
+                 "inverted": pgettext("magnifier", "Inverted")}
+        self.say(pgettext("magnifier", "Color filter {filter}").format(filter=names[new]))
+
+    def cmd_magnifier_overview(self):
+        if self.magnifier is not None:
+            self.magnifier.overview = not self.magnifier.overview
+
+    def cmd_magnifier_cycle_tracking(self):
+        """Follow all, then only the focus, the mouse or the navigator object."""
+        if self.magnifier is None:
+            return
+        modes = ["all", "focus", "mouse", "navigator"]
+        current = next((m for m in modes[1:] if all(self.magnifier.follow[k] == (k == m) for k in self.magnifier.follow)), "all")
+        new = modes[(modes.index(current) + 1) % len(modes)]
+        for k in self.magnifier.follow:
+            self.magnifier.follow[k] = new in ("all", k)
+        names = {"focus": pgettext("magnifier", "System focus"), "mouse": pgettext("magnifier", "Mouse"),
+                 "navigator": pgettext("magnifier", "Navigator object")}
+        self.say(", ".join(names[k] for k in self.magnifier.follow if self.magnifier.follow[k]))
+
+    def _magnifier_pan(self, dx, dy):
+        if self.magnifier is not None:
+            self.magnifier.pan_by(dx, dy)
+
+    def cmd_magnifier_pan_left(self): self._magnifier_pan(-1, 0)
+    def cmd_magnifier_pan_right(self): self._magnifier_pan(1, 0)
+    def cmd_magnifier_pan_up(self): self._magnifier_pan(0, -1)
+    def cmd_magnifier_pan_down(self): self._magnifier_pan(0, 1)
 
     def cmd_restart(self):
         import os

@@ -158,6 +158,11 @@ NVDA+Shift+Space turns single letter navigation off and on.
 | NVDA+Shift+F | CLDR characters (emoji names) on / off |
 | NVDA+Shift+J | delayed character descriptions on / off |
 | NVDA+Shift+G | mouse audio coordinates on / off |
+| NVDA+Shift+W | magnifier on / off (full screen, follows focus, mouse and navigator object) |
+| NVDA+Shift+= / NVDA+Shift+- | zoom in / out |
+| NVDA+Shift+I | magnifier colour filter: normal, greyscale, inverted |
+| NVDA+Shift+L | whole-screen overview (and back) |
+| NVDA+Shift+Y | what the magnifier follows: all, focus, mouse, navigator object |
 | NVDA+F1 | developer info for the navigator object (in the log and as a document) |
 | NVDA+Q | quit |
 

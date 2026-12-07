@@ -1010,3 +1010,10 @@ def test_python_console_progress_bars_and_revert(tmp_path, monkeypatch):
     r.conf["speech"]["symbolLevel"] = "all"
     r.handle_key("nvda+shift+r")
     assert speech.spoken[-1] == "Configuration applied" and r.conf["speech"]["symbolLevel"] == "some"
+
+
+def test_magnifier_view_rect():
+    from nvdamac.magnifier import view_rect
+    assert view_rect((960, 540), (1920, 1080), 2.0) == (480, 270, 960, 540)
+    assert view_rect((10, 10), (1920, 1080), 4.0) == (0, 0, 480, 270)                  # kept on screen
+    assert view_rect((1919, 1079), (1920, 1080), 4.0) == (1440, 810, 480, 270)
