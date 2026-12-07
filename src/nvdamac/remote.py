@@ -335,15 +335,18 @@ class RemoteSession:
         kind = m.get("type")
         if kind == "channel_joined":
             self.peers = {c.get("id") for c in m.get("clients") or [] if c.get("connection_type") != self.mode}
+            self.reader.sound("controlling" if self.mode == LEADER else "controlled")
             self.reader.say(_("Connected") if self.mode == LEADER else
                             pgettext("remote", "Connected as controlled computer"))
         elif kind == "client_joined":
             client = m.get("client") or {}
             if client.get("connection_type") != self.mode:
                 self.peers.add(client.get("id"))
+                self.reader.sound("connected")
                 self.reader.say(_("Connected"))
         elif kind == "client_left":
             self.peers.discard((m.get("client") or {}).get("id") or m.get("user_id"))
+            self.reader.sound("disconnected")
             self.reader.say(_("Disconnected"))
         elif kind == "generate_key":
             self.key = m.get("key", "")
@@ -366,6 +369,7 @@ class RemoteSession:
                 beep(m.get("hz", 440), m.get("length", 50), m.get("left", 50), m.get("right", 50))
             elif kind == "set_clipboard_text" and self.reader.set_clipboard:
                 self.reader.set_clipboard(m.get("text", ""))
+                self.reader.sound("clipboardReceive")
                 self.reader.say(_("Clipboard received"))
             elif kind == "display" and self.reader.braille is not None:
                 cells = m.get("cells") or []
@@ -387,6 +391,7 @@ class RemoteSession:
 
     def push_clipboard(self, text: str) -> None:
         self.connection.send("set_clipboard_text", text=text)
+        self.reader.sound("clipboardPush")
 
     def close(self) -> None:
         if self._forward_speech in self.reader.speech_listeners:

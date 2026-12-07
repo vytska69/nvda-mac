@@ -65,6 +65,7 @@
 "Speak and beep": "พูดและบิ๊บ ",
 "Speech &dictionaries": "&พจนานุกรมเสียงอ่าน",
 "Start marked": "เริ่มทำสัญลักษณ์",
+"Text &unit resolution:": "ข้อความของ&หน่วยความละเอียด",
 "There is no text on the clipboard": "ไม่มีข้อความบนคลิบบอร์ด",
 "Type the text you wish to find": "กรอกคำที่ต้องการค้นหา",
 "Unified English Braille Code grade 1": "เบรลล์อังกฤษ (ปรับปรุง) ระดับ 1",
@@ -288,7 +289,8 @@
 "view port": "ดูช่องทางออก",
 "visited": "เคยเลือก",
 "white space": "ช่องว่าง",
-"window": "หน้าต่าง"
+"window": "หน้าต่าง",
+"word": "คำ"
 },
 "plural": "0"
 }

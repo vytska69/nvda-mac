@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nvdamac"
-version = "0.8.0"
+version = "0.9.0"
 description = "NVDA-style screen reader for macOS, on the macOS Accessibility API"
 readme = "README.md"
 license = { text = "GPL-2.0-or-later" }
@@ -28,7 +28,7 @@ nvdamac = "nvdamac.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-nvdamac = ["locale/*/*.json", "locale/*/*.dic", "braille_tables.json", "control_types.json", "speechplayer/native/*", "speechplayer/phonemes.txt", "speechplayer/libspeechPlayer.*"]
+nvdamac = ["locale/*/*.json", "locale/*/*.dic", "braille_tables.json", "control_types.json", "waves/*.wav", "speechplayer/native/*", "speechplayer/phonemes.txt", "speechplayer/libspeechPlayer.*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

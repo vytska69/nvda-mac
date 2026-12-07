@@ -33,6 +33,7 @@ NOTIFICATIONS = (
     "AXLayoutChanged",
     "AXRowCountChanged",
     "AXWindowCreated",
+    "AXHelpTagCreated",
 )
 
 
@@ -127,6 +128,9 @@ class Apps(NSObject):
     def _notification(self, observer, ref, name, refcon):
         try:
             element = Element(ref)
+            if name == "AXHelpTagCreated" or (name == "AXWindowCreated" and element.role == "AXHelpTag"):
+                self.reader.tooltip_shown(element)
+                return
             if name == "AXWindowCreated":
                 err, pid = AS.AXUIElementGetPid(ref, None)
                 if err == 0 and pid in getattr(self, "notification_pids", ()):
@@ -191,9 +195,42 @@ class Mouse:
         self.pending = False
         point = self.NSEvent.mouseLocation()
         height = self.NSScreen.screens()[0].frame().size.height   # AX counts from the top
-        err, ref = AS.AXUIElementCopyElementAtPosition(self.system, point.x, height - point.y, None)
+        x, y = point.x, height - point.y
+        err, ref = AS.AXUIElementCopyElementAtPosition(self.system, x, y, None)
         if err == 0 and ref is not None:
-            self.reader.mouse_moved(Element(ref))
+            element = Element(ref)
+            self.reader.mouse_moved(element, text_at_point(element, x, y,
+                                                           self.reader.conf["mouse"].get("mouseTextUnit", "paragraph")))
+
+
+def text_at_point(element, x: float, y: float, unit: str):
+    """The text under the mouse, by NVDA's mouse text unit (character, word, line, paragraph)."""
+    try:
+        point = AS.AXValueCreate(AS.kAXValueCGPointType, AS.CGPointMake(x, y))
+        rng = element.parameterized("AXRangeForPosition", point)
+        if rng is None:
+            return None
+        ok, r = AS.AXValueGetValue(rng, AS.kAXValueCFRangeType, None)
+        if not ok:
+            return None
+        text = element.get("AXValue")
+        if not isinstance(text, str) or not text:
+            return None
+        i = min(r.location, len(text) - 1)
+        if unit == "character":
+            return text[i]
+        if unit == "word":
+            import re
+            m = next((m for m in re.finditer(r"\w+|\S", text) if m.start() <= i < m.end()), None)
+            return m.group(0) if m else None
+        if unit == "line":
+            line = element.parameterized("AXLineForIndex", i)
+            return element.line_text(line) if line is not None else None
+        start = text.rfind("\n", 0, i) + 1
+        end = text.find("\n", i)
+        return text[start:end if end >= 0 else len(text)]
+    except Exception:
+        return None
 
 
 def run(reader, use_keyboard=True):
@@ -279,6 +316,12 @@ def run(reader, use_keyboard=True):
     reader.system = system.MacSystem()
     reader.mouse_click, reader.mouse_move, reader.mouse_position = system.mouse_click, system.mouse_move, system.mouse_position
     reader.mouse_button, reader.mouse_scroll = system.mouse_button, system.mouse_scroll
+    reader.play_sound = system.play_wave
+
+    def caps_lock_on():
+        import Quartz as Q
+        return bool(Q.CGEventSourceFlagsState(Q.kCGEventSourceStateCombinedSessionState) & Q.kCGEventFlagMaskAlphaShift)
+    reader.caps_lock_on = caps_lock_on
     apps.start()
     try:
         mouse = Mouse(reader)

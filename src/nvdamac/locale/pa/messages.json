@@ -19,6 +19,7 @@
 "(normal configuration)": "(ਆਮ ਕਾਨਫ਼ੀਗਰੇਸ਼ਨ)",
 "Arabic grade 1": "ਅਰਬੀ ਦਰਜਾ ਇੱਕ",
 "Beep": "ਬੀਪ",
+"Browse Mode": "ਬ੍ਰਾਊਜ਼ ਸਥਿਤੀ",
 "Browse mode": "ਬ੍ਰਾਊਜ਼ ਸਥਿਤੀ",
 "Bulgarian 8 dot computer braille": "ਬਲਗਾਰੀਅਨ ਅੱਠ ਵਿਰਾਮ ਕੰਪੀਊਟਰ ਬ੍ਰੇਲ",
 "Capital pitch change percentage": "ਵੱਡੇ ਅੱਖਰਾਂ ਦੀ ਪਿੱਚ",
@@ -61,6 +62,7 @@
 "Korean grade 1": "ਕੋਰੀਆਈ ਦਰਜਾ ੧",
 "Korean grade 2": "ਕੋਰੀਆਈ ਦਰਜਾ ੨",
 "Latvian grade 1": "ਲੈਟਵੀਅਨ ਦਰਜ਼ਾ ਇੱਕ",
+"Mouse": "ਮਾਊਸ",
 "Mouse tracking off": "ਮਾਊਸ ਟਰੈਕਿੰਗ ਬੰਦ",
 "Mouse tracking on": "ਮਾਊਸ ਟਰੈਕਿੰਗ ਚਾਲੂ",
 "NVDA Python Console": "ਐੱਨਵੀਡੀਏ ਪਾਈਥਨ ਕੰਸੋਲ",
@@ -73,11 +75,13 @@
 "No previous": "ਪਿੱਛੇ ਕੁਝ ਨਹੀਂ",
 "No start marker set": "ਕੋਈ ਸ਼ੁਰੂਆਤ ਨਿਸ਼ਾਨ ਨਹੀਂ ਲਗਾਇਆ।",
 "No status line found": "ਕੋਈ ਹਾਲਤ ਸਤਰ ਨਹੀ ਮਿਲ਼ੀ",
+"No update available.": "ਕੋਈ ਅੱਪਡੇਟ ਉਪਲਬਧ ਨਹੀਂ",
 "Norwegian 8 dot computer braille": "ਨਾਰਵੀਜਨ ਅੱਠ ਵਿਰਾਮ ਕੰਪੀਊਟਰ ਬ੍ਰੇਲ",
 "Norwegian grade 0": "ਨਾਰਵੀਜਨ ਦਰਜ਼ਾ ਸਿਫ਼ਰ",
 "Norwegian grade 1": "ਨਾਰਵੀਜਨ ਦਰਜ਼ਾ ਇੱਕ",
 "Norwegian grade 2": "ਨਾਰਵੀਜਨ ਦਰਜ਼ਾ ਦੋ",
 "Norwegian grade 3": "ਨਾਰਵੀਜਨ ਦਰਜ਼ਾ ਤਿੰਨ",
+"Object Presentation": "ਵਸਤੂ ਦੀ ਪੇਸ਼ਕਾਰੀ",
 "Object review": "ਆਬਜੈਕਟ ਰੀਵੀਊ",
 "Portuguese 8 dot computer braille": "ਪੁਰਤਗਾਲੀ ਅੱਠ ਵਿਰਾਮ ਕੰਪੀਊਟਰ ਬ੍ਰੇਲ",
 "Portuguese grade 1": "ਪੁਰਤਗਾਲੀ ਦਰਜਾ ੧",
@@ -92,6 +96,7 @@
 "Spanish grade 1": "ਸਪੇਨੀ ਦਰਜਾ ੧",
 "Speak": "ਆਵਾਜ਼",
 "Speak and beep": "ਆਵਾਜ਼ ਅਤੇ ਬੀਪ",
+"Speech": "ਬੋਲੀ",
 "Speech &dictionaries": "&ਬੋਲੀ ਸ਼ਬਦਕੋਸ਼",
 "Tamil grade 1": "ਤਮਿਲ ਦਰਜਾ ੧",
 "There is no text on the clipboard": "ਕਲਿੱਪਬੋਰਡ ਤੇ ਕੋਈ ਅੱਖਰ ਨਹੀਂ",
@@ -275,7 +280,8 @@
 "view port": "ਪੋਰਟ ਵਿਸਤਾਰ",
 "visited": "ਪਹਿਲਾਂ ਵਰਤਿਆ ਹੋਇਆ",
 "white space": "ਚਿੱਟੀ ਜਘਾ",
-"window": "ਵਿੰਡੋ"
+"window": "ਵਿੰਡੋ",
+"word": "ਲਫ਼ਜ਼"
 },
 "plural": "(n != 1)"
 }

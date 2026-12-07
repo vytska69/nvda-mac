@@ -299,12 +299,47 @@ class _Builder:
                 self.flush()
 
 
+MAX_LINE_LENGTH = 100        # NVDA's "Maximum number of characters on one line"
+
+
+def split_long_lines(lines: list[Line], limit: int) -> list[Line]:
+    """Lines longer than the limit are broken at spaces into several, as NVDA's browse mode does;
+    a piece of a link or heading keeps its role only on its first line."""
+    if limit <= 0:
+        return lines
+    out: list[Line] = []
+    for line in lines:
+        if len(line.text) <= limit:
+            out.append(line)
+            continue
+        start = 0
+        text = line.text
+        while start < len(text):
+            end = min(start + limit, len(text))
+            if end < len(text):
+                space = text.rfind(" ", start, end)
+                if space > start:
+                    end = space + 1
+            segments = []
+            for seg in line.segments:
+                a, b = max(seg.start, start), min(seg.end, end)
+                if a < b or (seg.start == seg.end and start <= seg.start < end):
+                    segments.append(Segment(a - start, b - start, seg.element, set(seg.kinds) if a == seg.start else set(),
+                                            seg.prefix if a == seg.start else "", seg.suffix if b == seg.end else "",
+                                            seg.cell, seg.table))
+            piece = Line(text[start:end].rstrip(" ") if end < len(text) else text[start:end], segments or
+                         [Segment(0, end - start, line.element)], line.containers)
+            out.append(piece)
+            start = end
+    return out
+
+
 def flatten(root: Any, max_nodes: int = MAX_NODES) -> list[Line]:
     builder = _Builder(max_nodes)
     for child in root.get("AXChildren") or []:
         builder.walk(child)
     builder.flush()
-    return builder.lines
+    return split_long_lines(builder.lines, MAX_LINE_LENGTH)
 
 
 def line_speech(line: Line) -> str:

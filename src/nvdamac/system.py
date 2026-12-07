@@ -202,3 +202,17 @@ def mouse_button(x: float, y: float, right: bool, down: bool) -> None:
 def mouse_scroll(dx: int, dy: int) -> None:
     import Quartz as Q
     Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateScrollWheelEvent(None, Q.kCGScrollEventUnitLine, 2, dy, dx))
+
+
+_playing: list = []
+
+
+def play_wave(name: str) -> None:
+    """One of NVDA's sounds (waves/<name>.wav): start, exit, browseMode, focusMode, error, ..."""
+    import pathlib
+    import AppKit
+    path = pathlib.Path(__file__).parent / "waves" / f"{name}.wav"
+    sound = AppKit.NSSound.alloc().initWithContentsOfFile_byReference_(str(path), True)
+    if sound is not None:
+        _playing[:] = [s for s in _playing if s.isPlaying()] + [sound]
+        sound.play()

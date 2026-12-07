@@ -31,12 +31,16 @@ DEFAULTS = {
     "virtualBuffers": {
         "autoSayAllOnPageLoad": True,
         "autoFocusFocusableElements": True,     # focus mode when focus lands on an edit field
-        "passThroughAudioIndication": False,
+        "passThroughAudioIndication": True,     # NVDA's default: a sound, not "focus mode"
+        "maxLineLength": 100,                   # characters per browse mode line, as NVDA
+        "linesPerPage": 25,
     },
     "mouse": {"enableMouseTracking": True},
     "braille": {"enabled": True, "translationTable": "auto", "inputTable": "auto"},   # a liblouis table, as NVDA
     "presentation": {"reportObjectDescriptions": True, "reportObjectPositionInformation": True,
-                     "reportDynamicContentChanges": True},
+                     "reportDynamicContentChanges": True, "reportKeyboardShortcuts": True,
+                     "reportTooltips": False, "reportNotifications": True, "reportBackgroundProgressBars": False,
+                     "progressBarOutput": "beep"},
     "documentFormatting": {               # NVDA's defaults
         "reportFontName": False, "reportFontSize": False, "reportFontAttributes": False,
         "reportColor": False, "reportSpellingErrors": True, "reportHeadings": True, "reportLinks": True,

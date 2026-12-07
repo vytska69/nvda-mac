@@ -209,6 +209,19 @@ updated in the background and the cursor stays on the same text. NVDA+F5 refresh
 Emoji and other Unicode symbols are read by name in every language, from the Unicode Consortium's
 CLDR data as NVDA does (nvaccess/nvda-cldr).
 
+### NVDA's other settings and sounds
+
+NVDA+N › Speech, Keyboard, Mouse, Browse Mode, Object Presentation and Review Cursor hold the rest of
+NVDA's settings: say "cap" before capitals, beep for capitals, capital pitch, automatic language
+switching, typing interrupts, beep for lowercase with caps lock, the mouse text unit and role on
+entering, browse mode's line length (100) and lines per page (25), automatic focus mode, layout
+tables, tooltips, notifications, shortcut keys, position information, descriptions, background
+progress bars, simple review mode and what the review cursor follows. NVDA's own sounds play as in
+NVDA: start and exit, focus and browse mode (instead of the words, NVDA's default), screen curtain,
+and Remote Access. Visual Highlight draws NVDA's frames around the focus, the navigator object and
+the browse cursor. Check for update looks at the newest release. On the first start a short welcome
+explains the NVDA key.
+
 ### Every other NVDA command
 
 Every command of NVDA's that means something on a Mac is there, also those NVDA leaves without a key:

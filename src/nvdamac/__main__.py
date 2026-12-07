@@ -48,6 +48,7 @@ def main(argv=None) -> int:
         print("\n".join(i18n.available_languages()))
         return 0
 
+    first_start = not config.path().exists()
     conf = config.load()
     changed = False
     for value, section, key in ((args.language, "general", "language"), (args.voice, "speech", "voice"),
@@ -102,7 +103,15 @@ def main(argv=None) -> int:
     from . import addons
     addons.load(reader)
     logging.getLogger(__name__).info("NVDA for Mac %s, language %s", __version__, lang)
+    if conf["general"].get("playStartAndExitSounds", True) and not args.no_speech:
+        try:
+            from .system import play_wave
+            play_wave("start")
+        except Exception:
+            pass
     speech.speak(i18n._("NVDA started"))
+    if first_start and conf["general"].get("showWelcomeDialogAtStartup", True):
+        reader.welcome()
 
     from . import macos
     try:

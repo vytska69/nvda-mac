@@ -165,6 +165,34 @@ def _translate_all() -> None:
 
 from .morecommands import MORE_GESTURES, MoreCommands  # noqa: E402
 
+# NVDA's own labels for its settings (gui/settingsDialogs.py).
+LABELS = {
+    ("speech", "sayCapForCapitals"): "Say &cap before capitals", ("speech", "beepForCapitals"): "&Beep for capitals",
+    ("speech", "autoLanguageSwitching"): "Automatic language switching (when supported)",
+    ("speech", "delayedCharacterDescriptions"): "delayed character descriptions on",
+    ("speech", "unicodeNormalization"): "Unicode normalization",
+    ("keyboard", "speechInterruptForCharacters"): "Speech &interrupt for typed characters",
+    ("keyboard", "speechInterruptForEnter"): "Speech i&nterrupt for Enter key",
+    ("keyboard", "beepForLowercaseWithCapslock"): "&Beep if typing lowercase letters when caps lock is on",
+    ("keyboard", "useCapsLockAsNVDAModifierKey"): "Caps Lock",
+    ("keyboard", "speakCommandKeys"): "Speak command &keys",
+    ("mouse", "reportObjectRoleOnMouseEnter"): "Report role when mouse enters object",
+    ("mouse", "audioCoordinatesOnMouseMove"): "Mouse audio coordinates on",
+    ("virtualBuffers", "passThroughAudioIndication"): "Audio indication of focus and browse modes",
+    ("virtualBuffers", "autoSayAllOnPageLoad"): "Automatic &Say All on page load",
+    ("virtualBuffers", "autoFocusFocusableElements"): "Automatic focus mode for focus changes",
+    ("virtualBuffers", "includeLayoutTables"): "Include l&ayout tables",
+    ("virtualBuffers", "useScreenLayout"): "Use &screen layout (when supported)",
+    ("presentation", "reportTooltips"): "Report &tooltips", ("presentation", "reportNotifications"): "Report &notifications",
+    ("presentation", "reportKeyboardShortcuts"): "Report object shortcut &keys",
+    ("presentation", "reportObjectPositionInformation"): "Report object &position information",
+    ("presentation", "reportObjectDescriptions"): "Report object &descriptions",
+    ("presentation", "reportBackgroundProgressBars"): "Report background progress bars",
+    ("presentation", "reportDynamicContentChanges"): "Report dynamic &content changes",
+    ("reviewCursor", "followFocus"): "Follow system &focus", ("reviewCursor", "followCaret"): "Follow System &Caret",
+    ("reviewCursor", "simpleReviewMode"): "&Simple review mode",
+}
+
 
 class ScreenReader(MoreCommands):
     def __init__(self, speech: Any, conf: Optional[dict] = None, system: Any = None,
@@ -211,8 +239,31 @@ class ScreenReader(MoreCommands):
         self._apply_user_gestures()
 
     # Helpers ------------------------------------------------------------------------------------
+    play_sound: Optional[Callable[[str], None]] = None       # NVDA's waves by name; set by macos.run
+
+    def sound(self, name: str) -> bool:
+        if self.play_sound is None:
+            return False
+        try:
+            self.play_sound(name)
+            return True
+        except Exception:
+            log.debug("sound %s", name, exc_info=True)
+            return False
+
+    def _mode_sound(self, name: str) -> bool:
+        """NVDA's audio indication of focus and browse modes (on by default): a sound, not words."""
+        return self.conf["virtualBuffers"].get("passThroughAudioIndication", True) and self.sound(name)
+
     def _sync_formatting(self) -> None:
-        from . import browsemode, config
+        from . import browsemode, config, presentation
+        presentation.OPTIONS = self.conf.setdefault("presentation", {})
+        speech_conf = self.conf["speech"]
+        if getattr(self, "speech", None) is not None:
+            self.speech.say_cap = speech_conf.get("sayCapForCapitals", False)
+            self.speech.beep_caps = speech_conf.get("beepForCapitals", False)
+            self.speech.cap_pitch_change = speech_conf.get("capPitchChange", 30)
+        browsemode.MAX_LINE_LENGTH = self.conf["virtualBuffers"].get("maxLineLength", 100)
         settings = self.conf.setdefault("documentFormatting", dict(config.DEFAULTS["documentFormatting"]))
         browsemode.FORMATTING = settings
         from . import symbols
@@ -323,11 +374,19 @@ class ScreenReader(MoreCommands):
         else:
             read()
 
+    def tooltip_shown(self, tip: Any) -> None:
+        """A tooltip appeared (AXHelpTag): read when NVDA's "Report tooltips" is on."""
+        if self.conf["presentation"].get("reportTooltips", False):
+            text = descendant_text(tip) or name_text(tip)
+            if text:
+                self.speech.speak(text, interrupt=False)
+
     def notification_banner(self, window: Any) -> None:
         """A notification appeared (a window of Notification Center): read it, as NVDA reads toasts."""
         from .review import screen_text
         text = " ".join(line for line in screen_text(window).splitlines() if line.strip())
         if text and self.app_name not in self.sleeping_apps and \
+                self.conf["presentation"].get("reportNotifications", True) and \
                 self.conf["presentation"].get("reportDynamicContentChanges", True):
             self.speech.speak(text, interrupt=False)
             if self.braille is not None:
@@ -478,10 +537,12 @@ class ScreenReader(MoreCommands):
             except Exception:
                 log.exception("screen curtain")
                 return
+            self.sound("screenCurtainOn")
             self.say(_("Screen curtain enabled"))
         else:
             self.curtain.close()
             self.curtain = None
+            self.sound("screenCurtainOff")
             self.say(_("Screen curtain disabled"))
 
     def cmd_review_start_of_line(self):
@@ -884,6 +945,80 @@ class ScreenReader(MoreCommands):
         return [Setting(_label(label), [True, False], settings.get(key, True), flag(key), on_off)
                 for key, label in labels]
 
+    # Vision: focus highlight ------------------------------------------------------------------------
+    highlighter: Any = None
+
+    def cmd_toggle_highlighter(self):
+        """NVDA's Focus Highlight: frames around the focus, the navigator object and the browse cursor."""
+        if self.highlighter is not None:
+            self.highlighter.close()
+            self.highlighter = None
+            self.conf.setdefault("vision", {})["highlight"] = False
+            self.say(_("off"))
+            return
+        try:
+            from .highlighter import Highlighter
+            frame = lambda e: self.element_frame(e) if (self.element_frame and e is not None) else None  # noqa: E731
+            self.highlighter = Highlighter({
+                "focus": lambda: frame(self.focus),
+                "navigator": lambda: frame(self.navigator) if self.navigator != self.focus else None,
+                "browse": lambda: frame(self.buffer.element) if self.browse_mode and self.buffer.element is not None else None,
+            })
+        except Exception:
+            log.exception("highlighter")
+            return
+        self.conf.setdefault("vision", {})["highlight"] = True
+        self.say(_label("Visual Highlight"))
+
+    # Update check and welcome --------------------------------------------------------------------------
+    RELEASES = "https://api.github.com/repos/vytska69/nvda-mac/releases/tags/latest"
+
+    @staticmethod
+    def newer_version(assets: list[str], current: str) -> Optional[str]:
+        """The version in the release's installer names, if newer than this one."""
+        import re
+        found = [m.group(1) for name in assets if (m := re.search(r"NVDA-for-Mac-(\d+(?:\.\d+)+)-", name))]
+        if not found:
+            return None
+        def key(v):
+            return tuple(int(x) for x in v.split("."))
+        best = max(found, key=key)
+        return best if key(best) > key(current) else None
+
+    def cmd_check_for_update(self):
+        from . import __version__
+
+        def work():
+            import json
+            import urllib.request
+            with urllib.request.urlopen(self.RELEASES, timeout=20) as response:
+                return [a["name"] for a in json.load(response).get("assets", [])]
+
+        def done(assets):
+            if isinstance(assets, Exception):
+                self.say(_("Error checking for update."))
+                return
+            newer = self.newer_version(assets, __version__)
+            if newer:
+                self.say(_("NVDA version {version} is available.").format(version=newer))
+                import subprocess
+                subprocess.run(["open", "https://github.com/vytska69/nvda-mac/releases/tag/latest"], check=False)
+            else:
+                self.say(_("No update available."))
+        (self.run_async or (lambda w, t: t(w())))(work, done)
+
+    def welcome(self) -> None:
+        """NVDA's welcome dialog on the first start: the NVDA key and where everything is."""
+        self.show_document([
+            _("Welcome to NVDA!"),
+            "NVDA for Mac reads the screen as NVDA does on Windows.",
+            "The NVDA key is Caps Lock (held), or Control+Option.",
+            "NVDA+N opens the NVDA menu with every setting; NVDA+1 is input help; "
+            "NVDA+N › Commands Quick Reference lists the keys.",
+            "Allow NVDA for Mac in System Settings › Privacy & Security › Accessibility and Input Monitoring.",
+            "Escape closes this.",
+        ])
+
     def cmd_restart(self):
         import os
         import sys
@@ -1009,8 +1144,11 @@ class ScreenReader(MoreCommands):
         if is_focus_mode_element(element) and self.conf["virtualBuffers"]["autoFocusFocusableElements"]:
             if not self.focus_mode:
                 self.focus_mode = True
-                self.say(_("Focus mode"))
-                self.speech.speak(object_speech(element), interrupt=False)
+                if self._mode_sound("focusMode"):
+                    self.say(object_speech(element))
+                else:
+                    self.say(_("Focus mode"))
+                    self.speech.speak(object_speech(element), interrupt=False)
             else:
                 self.say(object_speech(element))
         else:
@@ -1046,7 +1184,8 @@ class ScreenReader(MoreCommands):
     def _default_value_change(self, element: Any) -> None:
         if element.role in ("AXProgressIndicator", "AXLevelIndicator"):
             window = self.focus.get("AXWindow") if self.focus is not None else None
-            if window is None or element.get("AXWindow") == window:
+            if window is None or element.get("AXWindow") == window or \
+                    self.conf["presentation"].get("reportBackgroundProgressBars", False):
                 self.progress_changed(element)
                 return
         if self.focus is not None and element == self.focus and element.role in TEXT_ROLES:
@@ -1235,7 +1374,8 @@ class ScreenReader(MoreCommands):
                     return True
             elif gesture == "escape":
                 self.focus_mode = False
-                self.say(_("Browse mode"))
+                if not self._mode_sound("browseMode"):
+                    self.say(_("Browse mode"))
                 return True
 
         self._echo(gesture, char)
@@ -1266,14 +1406,20 @@ class ScreenReader(MoreCommands):
     def _echo(self, gesture: str, char: str) -> None:
         if not char or not char.isprintable():
             if gesture in ("enter", "tab"):
+                if gesture == "enter" and self.conf["keyboard"].get("speechInterruptForEnter", True):
+                    self.speech.cancel()
                 self._typed_word_done()
             return
         if any(m in gesture.split("+")[:-1] for m in ("command", "control", "nvda")):
             return
         if char.isalnum():
             self.word += char
+        if char.isalpha() and char.islower() and self.conf["keyboard"].get("beepForLowercaseWithCapslock", True) \
+                and self.caps_lock_on is not None and self.caps_lock_on():
+            from .addonapi import beep
+            beep(3000, 40)                     # NVDA: typing lowercase while caps lock is on
         if self.conf["keyboard"]["speakTypedCharacters"]:
-            self.speech.speak_character(char)
+            self.speech.speak_character(char, interrupt=self.conf["keyboard"].get("speechInterruptForCharacters", True))
         if not char.isalnum():
             self._typed_word_done(interrupt=not self.conf["keyboard"]["speakTypedCharacters"])
 
@@ -1306,12 +1452,12 @@ class ScreenReader(MoreCommands):
     def browse_bottom(self): self._speak_line_text(self.buffer.bottom())
 
     def browse_page_down(self):
-        for _i in range(10):
+        for _i in range(self.conf["virtualBuffers"].get("linesPerPage", 25)):
             text = self.buffer.next_line()
         self._speak_line_text(text)
 
     def browse_page_up(self):
-        for _i in range(10):
+        for _i in range(self.conf["virtualBuffers"].get("linesPerPage", 25)):
             text = self.buffer.previous_line()
         self._speak_line_text(text)
 
@@ -1366,7 +1512,8 @@ class ScreenReader(MoreCommands):
             if hasattr(element, "focus"):
                 element.focus()
             self.focus_mode = True
-            self.say(_("Focus mode"))
+            if not self._mode_sound("focusMode"):
+                self.say(_("Focus mode"))
             return
         if not element.perform("AXPress") and hasattr(element, "focus"):
             element.focus()
@@ -1459,6 +1606,8 @@ class ScreenReader(MoreCommands):
             self.speech_mode = new
 
     def cmd_quit(self):
+        if self.conf["general"].get("playStartAndExitSounds", True):
+            self.sound("exit")
         self.say(_("Exit NVDA"))
         if self.on_quit:
             self.on_quit()
@@ -1492,7 +1641,8 @@ class ScreenReader(MoreCommands):
         if self.buffer is None:
             return
         self.focus_mode = not self.focus_mode
-        self.say(_("Focus mode") if self.focus_mode else _("Browse mode"))
+        if not self._mode_sound("focusMode" if self.focus_mode else "browseMode"):
+            self.say(_("Focus mode") if self.focus_mode else _("Browse mode"))
 
     def cmd_refresh_buffer(self):
         if self.buffer is not None and not self.virtual_document:
@@ -1737,6 +1887,14 @@ class ScreenReader(MoreCommands):
             Action(_label("Speech &dictionaries"), self._open_dictionary),
             Action(_label("&Punctuation/symbol pronunciation..."), self._open_symbols),
             Action(_label("I&nput gestures..."), self._open_input_gestures),
+            Action(_label("Speech"), lambda: self._open_group("speech")),
+            Action(_label("Keyboard"), lambda: self._open_group("keyboard")),
+            Action(_label("Mouse"), lambda: self._open_group("mouse")),
+            Action(_label("Browse Mode"), lambda: self._open_group("browse")),
+            Action(_label("Object Presentation"), lambda: self._open_group("objects")),
+            Action(_label("Review Cursor"), lambda: self._open_group("review")),
+            Action(_label("Visual Highlight"), self.cmd_toggle_highlighter),
+            Action(_label("Check for update") + "...", self.cmd_check_for_update),
             Action(_label("Commands &Quick Reference"), self.cmd_commands_quick_reference),
             Action(_label("&About..."), self.cmd_about),
             Action(_label("View &log"), self.cmd_view_log),
@@ -2021,6 +2179,56 @@ class ScreenReader(MoreCommands):
         self._set_cldr(value)
         self.say(_("report CLDR characters on") if value else _("report CLDR characters off"))
 
+    def _group_settings(self, group: str) -> list:
+        """NVDA's settings panels beyond the main menu, as spoken lists."""
+        c = self.conf
+        on_off = lambda v: _("on") if v else _("off")  # noqa: E731
+
+        def flag(section, key, default):
+            def apply(value):
+                c.setdefault(section, {})[key] = value
+                self._sync_formatting()
+            return Setting(_label(LABELS[(section, key)]), [True, False], c.setdefault(section, {}).get(key, default), apply, on_off)
+
+        def number(section, key, default, values, label):
+            def apply(value):
+                c.setdefault(section, {})[key] = value
+                self._sync_formatting()
+            return Setting(_label(label), values, c.setdefault(section, {}).get(key, default), apply, str)
+
+        if group == "speech":
+            return [flag("speech", "sayCapForCapitals", False), flag("speech", "beepForCapitals", False),
+                    number("speech", "capPitchChange", 30, list(range(0, 101, 10)), "Capital pitch change percentage"),
+                    flag("speech", "autoLanguageSwitching", True), flag("speech", "delayedCharacterDescriptions", False),
+                    flag("speech", "unicodeNormalization", False)]
+        if group == "keyboard":
+            return [flag("keyboard", "speechInterruptForCharacters", True), flag("keyboard", "speechInterruptForEnter", True),
+                    flag("keyboard", "beepForLowercaseWithCapslock", True), flag("keyboard", "useCapsLockAsNVDAModifierKey", True),
+                    flag("keyboard", "speakCommandKeys", False)]
+        if group == "mouse":
+            return [Setting(_label("Text &unit resolution:"), list(self.MOUSE_UNITS), c["mouse"].get("mouseTextUnit", "paragraph"),
+                            lambda v: c["mouse"].__setitem__("mouseTextUnit", v), lambda v: _(v)),
+                    flag("mouse", "reportObjectRoleOnMouseEnter", False), flag("mouse", "audioCoordinatesOnMouseMove", False)]
+        if group == "browse":
+            return [number("virtualBuffers", "maxLineLength", 100, [40, 60, 80, 100, 120, 150, 200, 250, 500, 1000],
+                           "&Maximum number of characters on one line"),
+                    number("virtualBuffers", "linesPerPage", 25, [5, 10, 15, 20, 25, 30, 40, 50, 100], "Number of lines per page"),
+                    flag("virtualBuffers", "passThroughAudioIndication", True), flag("virtualBuffers", "autoSayAllOnPageLoad", True),
+                    flag("virtualBuffers", "autoFocusFocusableElements", True), flag("virtualBuffers", "includeLayoutTables", False),
+                    flag("virtualBuffers", "useScreenLayout", True)]
+        if group == "objects":
+            return [flag("presentation", "reportTooltips", False), flag("presentation", "reportNotifications", True),
+                    flag("presentation", "reportKeyboardShortcuts", True), flag("presentation", "reportObjectPositionInformation", True),
+                    flag("presentation", "reportObjectDescriptions", True), flag("presentation", "reportBackgroundProgressBars", False),
+                    flag("presentation", "reportDynamicContentChanges", True)]
+        if group == "review":
+            return [flag("reviewCursor", "followFocus", True), flag("reviewCursor", "followCaret", True),
+                    flag("reviewCursor", "simpleReviewMode", True)]
+        return []
+
+    def _open_group(self, group: str):
+        self.modal = Menu(self.say, self._group_settings(group))
+
     def _open_dictionary(self):
         from .modes import DictionaryEditor
         self.modal = DictionaryEditor(self.say, self.speech.speak_character)
@@ -2044,10 +2252,30 @@ class ScreenReader(MoreCommands):
         self.modal = addonstore.Installed(self.say, self, i18n.language, self.run_async)
 
     # Mouse and app notifications --------------------------------------------------------------------
-    def mouse_moved(self, element: Any) -> None:
+    caps_lock_on: Optional[Callable[[], bool]] = None        # set by macos.run
+
+    MOUSE_UNITS = ("character", "word", "line", "paragraph")
+
+    def cmd_toggle_mouse_text_resolution(self):
+        current = self.conf["mouse"].get("mouseTextUnit", "paragraph")
+        new = self.MOUSE_UNITS[(self.MOUSE_UNITS.index(current) + 1) % 4] if current in self.MOUSE_UNITS else "paragraph"
+        self.conf["mouse"]["mouseTextUnit"] = new
+        self.say({"character": _("character"), "word": _("word"), "line": _("line"),
+                  "paragraph": _("paragraph")}[new])
+
+    def mouse_moved(self, element: Any, text_under: Optional[str] = None) -> None:
+        """What is under the mouse: the text at the pointer (by the mouse text unit) as NVDA, with the
+        object's role only when it is entered and "report role when mouse enters object" is on."""
         if element is None or not self.conf["mouse"]["enableMouseTracking"]:
             return
-        text = object_speech(element, with_description=False)
+        if text_under and text_under.strip():
+            text = text_under.strip()
+            if self.conf["mouse"].get("reportObjectRoleOnMouseEnter") and element != getattr(self, "_mouse_element", None):
+                from .presentation import role_text
+                text = join((role_text(element), text))
+            self._mouse_element = element
+        else:
+            text = object_speech(element, with_description=False)
         if text and text != self._last_mouse_text:
             self._last_mouse_text = text
             self.say(text)

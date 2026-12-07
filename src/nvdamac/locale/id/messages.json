@@ -18,6 +18,7 @@
 "Arabic grade 1": "Arab Braille tingkat 1",
 "Automatic &Say All on page load": "Otomatis Mem&baca semua saat memuat halaman",
 "Beep": "Bip",
+"Browse Mode": "Modus Jelajah",
 "Bulgarian 8 dot computer braille": "Bulgaria 8 titik komputer braille",
 "Capital pitch change percentage": "Prosentase perubahan nada suara huruf besar",
 "Chinese (Hong Kong, Cantonese)": "China (Hong Kong, Cantonese)",
@@ -55,7 +56,10 @@
 "NVDA Python Console": "Konsole Python NVDA ",
 "NVDA Speech Viewer": "Aplikasi penampil Suara NVDA",
 "NVDA started": "NVDA mulai ",
+"NVDA version {version} is available.": "Versi NVDA {version} tersediaa.",
 "No status line found": "Status baris tidak ditemukan ",
+"No update available.": "Pemutakhiran tidak tersedia ",
+"Object Presentation": "Presentasi Objek ",
 "Plugins reloaded": "Memuat ulang Plugins ",
 "Portuguese 8 dot computer braille": "Portuguese 8 titik komputer braille",
 "Portuguese grade 1": "Portuguese braille tingkat 1",
@@ -129,7 +133,8 @@
 "underlined": "di garis bawahi",
 "unknown": "tidak dikenal ",
 "white space": "sepasi kosong ",
-"window": "jendela "
+"window": "jendela ",
+"word": "kata "
 },
 "plural": "0"
 }

@@ -34,8 +34,19 @@ class BaseSpeech:
         if not char:
             return
         name = symbols.character(char)
-        pitch = 1 + self.cap_pitch_change / 100 if char.isupper() else None
-        self.speak(name if name != char or not char.strip() else char, interrupt, raw=True, pitch=pitch)
+        upper = char.isupper()
+        pitch = 1 + self.cap_pitch_change / 100 if upper and self.cap_pitch_change else None
+        text = name if name != char or not char.strip() else char
+        if upper and self.say_cap:
+            from .i18n import _
+            text = _("cap %s") % text
+        if upper and self.beep_caps:
+            from .addonapi import beep
+            beep(2000, 50)
+        self.speak(text, interrupt, raw=True, pitch=pitch)
+
+    say_cap = False          # NVDA's "Say cap before capitals"
+    beep_caps = False        # NVDA's "Beep for capitals"
 
     def set_voice(self, voice: Optional[str]) -> None:
         pass

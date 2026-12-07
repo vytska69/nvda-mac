@@ -1138,3 +1138,53 @@ def test_rest_of_nvda_commands():
     assert speech.spoken[-1] == "Braille tethered to focus"
     r.handle_key("nvda+command+s")
     assert speech.spoken[-1] == "Left"
+
+
+def test_nvda_presentation_settings():
+    from nvdamac.browsemode import split_long_lines, Buffer
+    long_text = " ".join(f"word{i}" for i in range(40))
+    lines = Buffer(Fake("AXWebArea", [Fake("AXGroup", [text(long_text)])])).lines
+    assert len(lines) > 1 and all(len(l.text) <= 100 for l in lines)
+    assert " ".join(l.text for l in lines) == long_text
+    r, speech = reader()
+    r.conf["speech"]["sayCapForCapitals"] = True
+    r._sync_formatting()
+    r.speech.speak_character("A")
+    assert speech.spoken[-1] == "cap A"
+    item = Fake("AXMenuItem", AXTitle="Save", AXMenuItemCmdChar="S", AXMenuItemCmdModifiers=0)
+    r.focus_changed(item)
+    assert speech.spoken[-1] == "Save menu item command S"
+    r.conf["presentation"]["reportKeyboardShortcuts"] = False
+    r.focus_changed(Fake("AXMenuItem", AXTitle="Open", AXMenuItemCmdChar="O", AXMenuItemCmdModifiers=0))
+    assert speech.spoken[-1] == "Open menu item"
+    played = []
+    r.play_sound = played.append
+    r.focus_changed(page())
+    r.handle_key("nvda+space")
+    assert played == ["focusMode"] and speech.spoken[-1] != "Focus mode"
+    r.mouse_moved(Fake("AXStaticText", AXValue="Hello there"), "Hello there")
+    assert speech.spoken[-1] == "Hello there"
+    r.tooltip_shown(Fake("AXHelpTag", [Fake("AXStaticText", AXValue="Bold")]))
+    assert speech.spoken[-1] != "Bold"
+    r.conf["presentation"]["reportTooltips"] = True
+    r.tooltip_shown(Fake("AXHelpTag", [Fake("AXStaticText", AXValue="Bold")]))
+    assert speech.spoken[-1] == "Bold"
+
+
+def test_update_check_and_settings_panels():
+    from nvdamac.core import ScreenReader
+    assets = ["NVDA-for-Mac-0.9.0-arm64.dmg", "NVDA-for-Mac-0.9.0-x86_64.pkg"]
+    assert ScreenReader.newer_version(assets, "0.8.0") == "0.9.0"
+    assert ScreenReader.newer_version(assets, "0.9.0") is None
+    assert ScreenReader.newer_version(["NVDA-for-Mac-0.10.0-arm64.dmg"], "0.9.0") == "0.10.0"
+    r, speech = reader()
+    r._open_group("speech")
+    assert speech.spoken[-1].startswith("NVDA Say cap before capitals off")
+    r.handle_key("rightArrow")
+    assert r.conf["speech"]["sayCapForCapitals"] is True and r.speech.say_cap is True
+    r.handle_key("escape")
+    r._open_group("browse")
+    r.handle_key("rightArrow")
+    assert r.conf["virtualBuffers"]["maxLineLength"] == 120
+    r.welcome()
+    assert r.virtual_document and "Caps Lock" in r.buffer.text

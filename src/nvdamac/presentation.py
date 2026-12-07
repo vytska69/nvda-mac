@@ -269,15 +269,34 @@ def join(parts: Iterable[Optional[str]]) -> str:
     return " ".join(out)
 
 
+# NVDA's object presentation settings (the reader keeps this in step with its configuration).
+OPTIONS: dict = {}
+
+
+def shortcut_text(element: Any) -> str:
+    """A menu item's or control's shortcut key, as NVDA reports it ("command S")."""
+    char = element.get("AXMenuItemCmdChar")
+    if char:
+        mods = element.get("AXMenuItemCmdModifiers") or 0
+        names = [n for bit, n in ((4, "control"), (2, "option"), (1, "shift")) if mods & bit]
+        if not mods & 8:
+            names.append("command")
+        return " ".join(names + [str(char)])
+    keys = element.get("AXKeyShortcutsValue")
+    return str(keys) if keys else ""
+
+
 def object_speech(element: Any, with_description: bool = True) -> str:
-    """Name, role, value, states, description, position: what NVDA says when focus lands somewhere."""
+    """Name, role, value, states, description, shortcut key, position: what NVDA says when focus
+    lands somewhere, as the object presentation settings choose."""
     return join((
         name_text(element),
         role_text(element),
         value_text(element),
         *state_texts(element),
-        description_text(element) if with_description else "",
-        position_text(element),
+        description_text(element) if with_description and OPTIONS.get("reportObjectDescriptions", True) else "",
+        shortcut_text(element) if OPTIONS.get("reportKeyboardShortcuts", True) else "",
+        position_text(element) if OPTIONS.get("reportObjectPositionInformation", True) else "",
     ))
 
 
