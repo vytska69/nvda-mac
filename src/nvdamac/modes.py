@@ -279,13 +279,14 @@ class DictionaryEditor(Modal):
     an entry, to change it) asks for the pattern and the replacement, Delete removes, Escape closes.
     Saved at once to speechDicts/default.dic."""
 
-    def __init__(self, say, speak_char: Callable[[str], None]):
+    def __init__(self, say, speak_char: Callable[[str], None], name: str = "default",
+                 title: str = "&Default dictionary..."):
         super().__init__(say)
         from . import speechdict
-        self.speechdict, self.speak_char = speechdict, speak_char
-        self.entries = list(speechdict.entries("default"))
+        self.speechdict, self.speak_char, self.name = speechdict, speak_char, name
+        self.entries = list(speechdict.TEMPORARY if name == "temporary" else speechdict.entries(name))
         self.pos, self.prompt = 0, None
-        say(f"{_label('&Default dictionary...')} {self._item()}")
+        say(f"{_label(title).rstrip('.')} {self._item()}")
 
     def _item(self) -> str:
         if self.pos >= len(self.entries):
@@ -294,7 +295,10 @@ class DictionaryEditor(Modal):
         return f"{e.pattern} {e.replacement}"
 
     def _save(self) -> None:
-        self.speechdict.save(self.entries)
+        if self.name == "temporary":
+            self.speechdict.TEMPORARY[:] = self.entries
+        else:
+            self.speechdict.save(self.entries, self.name)
 
     def handle(self, gesture: str, char: str) -> bool:
         if self.prompt is not None:

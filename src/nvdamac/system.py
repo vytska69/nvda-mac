@@ -207,12 +207,13 @@ def mouse_scroll(dx: int, dy: int) -> None:
 _playing: list = []
 
 
-def play_wave(name: str) -> None:
+def play_wave(name: str, volume: float = 1.0) -> None:
     """One of NVDA's sounds (waves/<name>.wav): start, exit, browseMode, focusMode, error, ..."""
     import pathlib
     import AppKit
     path = pathlib.Path(__file__).parent / "waves" / f"{name}.wav"
     sound = AppKit.NSSound.alloc().initWithContentsOfFile_byReference_(str(path), True)
     if sound is not None:
+        sound.setVolume_(max(0.0, min(1.0, volume)))
         _playing[:] = [s for s in _playing if s.isPlaying()] + [sound]
         sound.play()

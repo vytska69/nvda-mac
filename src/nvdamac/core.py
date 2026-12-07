@@ -174,6 +174,9 @@ def _translate_all() -> None:
     _("Unplugged"); _("input help on. Press {gestureKeys} again to turn it off."); _("input help off")
     _("speak command keys on"); _("speak command keys off"); _("Sleep mode on"); _("Sleep mode off")
     _("(normal configuration)"); _("Configuration profiles"); _("&New"); _("NVDA Log Viewer")
+    _("check box"); _("checked"); _("not checked"); _("combo box"); _("slider"); _("edit"); _("button")
+    _("menu"); _("submenu"); _("OK"); _("Cancel"); _("NVDA Settings"); _("&Categories:")
+    _("Configuration restored to factory defaults")
     ngettext("The clipboard contains a large amount of text. It is %s character long",
              "The clipboard contains a large amount of text. It is %s characters long", 2)
     ngettext("%d percent", "%d percent", 2)
@@ -266,7 +269,13 @@ class ScreenReader(MoreCommands):
         if self.play_sound is None:
             return False
         try:
-            self.play_sound(name)
+            audio = self.conf.get("audio", {})
+            volume = (self.conf["speech"].get("volume", 100) if audio.get("soundVolumeFollowsVoice")
+                      else audio.get("soundVolume", 100)) / 100
+            try:
+                self.play_sound(name, volume)
+            except TypeError:
+                self.play_sound(name)
             return True
         except Exception:
             log.debug("sound %s", name, exc_info=True)
@@ -281,10 +290,14 @@ class ScreenReader(MoreCommands):
         presentation.OPTIONS = self.conf.setdefault("presentation", {})
         speech_conf = self.conf["speech"]
         if getattr(self, "speech", None) is not None:
+            for key, default in (("pitch", 50), ("volume", 100), ("inflection", 50)):
+                if speech_conf.get(key, default) != getattr(self.speech, key, default):
+                    getattr(self.speech, f"set_{key}", lambda v: None)(speech_conf.get(key, default))
             self.speech.say_cap = speech_conf.get("sayCapForCapitals", False)
             self.speech.beep_caps = speech_conf.get("beepForCapitals", False)
             self.speech.cap_pitch_change = speech_conf.get("capPitchChange", 30)
         browsemode.MAX_LINE_LENGTH = self.conf["virtualBuffers"].get("maxLineLength", 100)
+        self._sync_dictionaries()
         settings = self.conf.setdefault("documentFormatting", dict(config.DEFAULTS["documentFormatting"]))
         browsemode.FORMATTING = settings
         from . import symbols
@@ -558,12 +571,14 @@ class ScreenReader(MoreCommands):
             except Exception:
                 log.exception("screen curtain")
                 return
-            self.sound("screenCurtainOn")
+            if self.conf.get("screenCurtain", {}).get("playToggleSounds", True):
+                self.sound("screenCurtainOn")
             self.say(_("Screen curtain enabled"))
         else:
             self.curtain.close()
             self.curtain = None
-            self.sound("screenCurtainOff")
+            if self.conf.get("screenCurtain", {}).get("playToggleSounds", True):
+                self.sound("screenCurtainOff")
             self.say(_("Screen curtain disabled"))
 
     def cmd_review_start_of_line(self):
@@ -817,6 +832,8 @@ class ScreenReader(MoreCommands):
             settings = self.conf.setdefault("magnifier", {"zoom": 2.0, "filter": "normal"})
             self.magnifier = Magnifier(*self._magnifier_points(), zoom=settings.get("zoom", 2.0),
                                        filter_name=settings.get("filter", "normal"))
+            self.magnifier.follow.update(mouse=settings.get("followMouse", True), focus=settings.get("followFocus", True),
+                                         navigator=settings.get("followNavigator", True))
         except Exception:
             log.exception("magnifier")
             return
@@ -1008,7 +1025,8 @@ class ScreenReader(MoreCommands):
         best = max(found, key=key)
         return best if key(best) > key(current) else None
 
-    def cmd_check_for_update(self):
+    def cmd_check_for_update(self, quiet: bool = False):
+        """Looks at the newest release; quiet (at start) says something only when there is an update."""
         from . import __version__
 
         def work():
@@ -1019,14 +1037,16 @@ class ScreenReader(MoreCommands):
 
         def done(assets):
             if isinstance(assets, Exception):
-                self.say(_("Error checking for update."))
+                if not quiet:
+                    self.say(_("Error checking for update."))
                 return
             newer = self.newer_version(assets, __version__)
             if newer:
-                self.say(_("NVDA version {version} is available.").format(version=newer))
-                import subprocess
-                subprocess.run(["open", "https://github.com/vytska69/nvda-mac/releases/tag/latest"], check=False)
-            else:
+                self.say(_("NVDA version {version} is available.").format(version=newer), interrupt=not quiet)
+                if not quiet:
+                    import subprocess
+                    subprocess.run(["open", "https://github.com/vytska69/nvda-mac/releases/tag/latest"], check=False)
+            elif not quiet:
                 self.say(_("No update available."))
         (self.run_async or (lambda w, t: t(w())))(work, done)
 
@@ -1192,6 +1212,9 @@ class ScreenReader(MoreCommands):
     def _page_ready(self, web_area: Any) -> None:
         title = name_text(web_area)
         self.say(title or object_speech(web_area))
+        if not self.conf["virtualBuffers"].get("enableOnPageLoad", True):
+            self.focus_mode = True                    # NVDA's "Enable browse mode on page load" off
+            return
         if self.conf["virtualBuffers"]["autoSayAllOnPageLoad"] and self.buffer and self.buffer.lines:
             self.buffer.caret = 0
             self._say_all_buffer(interrupt_first=False)
@@ -1445,7 +1468,8 @@ class ScreenReader(MoreCommands):
             return True
         if key == "tab" or "command" in modifiers or "control" in modifiers:
             return False                      # Tab moves focus; shortcuts reach the app
-        return len(key) == 1                  # other characters do not type into the page
+        # NVDA's "Trap all non-command gestures": other characters do not type into the page.
+        return len(key) == 1 and self.conf["virtualBuffers"].get("trapNonCommandGestures", True)
 
     def _echo(self, gesture: str, char: str) -> None:
         if not char or not char.isprintable():
@@ -1473,6 +1497,20 @@ class ScreenReader(MoreCommands):
         self.word = ""
 
     # Browse mode commands ---------------------------------------------------------------------
+    def _auto_focus_mode(self) -> bool:
+        """NVDA's "Automatic focus mode for caret movement": arrowing onto an edit field enters it."""
+        if not self.conf["virtualBuffers"].get("autoPassThroughOnCaretMove", False) or self.buffer is None:
+            return False
+        element = self.buffer.element
+        if element is not None and is_focus_mode_element(element):
+            if hasattr(element, "focus"):
+                element.focus()
+            self.focus_mode = True
+            if not self._mode_sound("focusMode"):
+                self.say(_("Focus mode"), interrupt=False)
+            return True
+        return False
+
     def _speak_line_text(self, text: str) -> None:
         self.review = None
         if text:
@@ -1484,6 +1522,7 @@ class ScreenReader(MoreCommands):
             else:
                 self.say(text)
             self._sync_focus_navigator()
+            self._auto_focus_mode()
 
     def _sync_focus_navigator(self) -> None:
         line = self.buffer.current if self.buffer else None
@@ -1839,9 +1878,111 @@ class ScreenReader(MoreCommands):
         self.say(_("Mouse tracking on") if on else _("Mouse tracking off"))
 
     def cmd_menu(self):
-        """NVDA+N: the NVDA menu with the settings, spoken."""
+        """NVDA+N: the NVDA menu, as on Windows: Preferences, Tools, Help, Configuration profiles,
+        Revert / Save configuration, Exit."""
+        from .settings import Item, NVDAMenu, Sub
         self.speech.cancel()
-        self.modal = Menu(self.say, self.menu_items())
+
+        def url(address):
+            import subprocess
+            return lambda: subprocess.run(["open", address], check=False)
+        remote_items = ([Item(_("Disconnect"), self.cmd_remote_disconnect),
+                         Item(pgettext("remote", "&Send clipboard"), self.cmd_remote_send_clipboard),
+                         Item(_("Copy &link"), self.cmd_remote_copy_link),
+                         Item(_("Mute remote"), self.cmd_remote_toggle_mute)]
+                        if self.remote is not None else [Item(_("Connect..."), self._open_remote)])
+        tree = [
+            Sub("&Preferences", [
+                Item("&Settings...", lambda: self.open_settings(0)),
+                Sub("Speech &dictionaries", [
+                    Item("&Default dictionary...", lambda: self._open_dictionary("default", "&Default dictionary...")),
+                    Item("&Voice dictionary...", lambda: self._open_dictionary(self._voice_dict(), "&Voice dictionary...")),
+                    Item("&Temporary dictionary...", lambda: self._open_dictionary("temporary", "&Temporary dictionary...")),
+                ]),
+                Item("&Punctuation/symbol pronunciation...", self._open_symbols),
+                Item("I&nput gestures...", self._open_input_gestures),
+                Item("Settings window", self.cmd_settings_window),
+            ]),
+            Sub("&Tools", [
+                Item("View &log", self.cmd_view_log),
+                Item("&Speech viewer", self.cmd_toggle_speech_viewer),
+                Item("&Braille viewer", self.cmd_toggle_braille_viewer),
+                Item("&Add-on store...", self._open_store),
+                Item("&Python console", self.cmd_python_console),
+                Item("Reload plugins", self.cmd_reload_plugins),
+                Sub(pgettext("remote", "R&emote Access"), remote_items),
+            ]),
+            Sub("&Help", [
+                Item("&User Guide", url("https://github.com/vytska69/nvda-mac#readme")),
+                Item("Commands &Quick Reference", self.cmd_commands_quick_reference),
+                Item("What's &new", url("https://github.com/vytska69/nvda-mac/commits/main")),
+                Item("NV Access &web site", url("https://www.nvaccess.org")),
+                Item("L&icense", url("https://github.com/vytska69/nvda-mac/blob/main/LICENSE")),
+                Item("We&lcome dialog...", self.welcome),
+                Item("&Check for update...", self.cmd_check_for_update),
+                Item("&About...", self.cmd_about),
+            ]),
+            Item("&Configuration profiles...", self._open_profiles),
+            Item("&Revert to saved configuration", self.cmd_revert_configuration),
+            Item("Reset configuration to factory defaults", self.cmd_reset_configuration),
+            Item("&Save configuration", self.cmd_save_configuration),
+            Item("E&xit", self.cmd_exit_menu_item),
+        ]
+        self.modal = NVDAMenu(self.say, tree)
+
+    def open_settings(self, category: int = 0):
+        """NVDA's Settings dialog at a category (NVDA+Control+G, S, V, ...)."""
+        from .settings import SettingsDialog, panels
+        self.speech.cancel()
+        self.modal = SettingsDialog(self.say, self.speech.speak_character, panels(self), category)
+
+    def set_speech_setting(self, key: str, value) -> None:
+        """A voice setting from the Settings dialog or the synth ring, applied to the synthesiser."""
+        conf = self.conf["speech"]
+        if key == "synth":
+            items = [i for i in self.menu_items() if isinstance(i, Setting) and i.label.startswith(_label("&Synthesizer:"))]
+            if items:
+                items[0].apply(value)
+            return
+        if key == "voice":
+            previous = (self.speech, conf["synth"], conf.get("voice"))
+            conf["voice"] = value
+            self.speech.set_voice(value)
+            self._sync_dictionaries()
+            self._check_speech_after_change(previous)
+            return
+        if key == "rate":
+            conf["rate"] = round(value / 100, 2)
+            self.speech.set_rate(conf["rate"])
+            return
+        conf[key] = value
+        getattr(self.speech, f"set_{key}", lambda v: None)(value)
+
+    def _voice_dict(self) -> str:
+        from . import speechdict
+        return speechdict.voice_dictionary_name(self.conf["speech"]["synth"], self.conf["speech"].get("voice"))
+
+    def _sync_dictionaries(self) -> None:
+        from . import speechdict
+        speechdict.ACTIVE = ["temporary", self._voice_dict(), "default"]
+
+    def cmd_reset_configuration(self):
+        from . import config
+        import copy
+        self.base_conf.clear()
+        self.base_conf.update(copy.deepcopy(config.DEFAULTS))
+        self.conf = self.base_conf
+        self.speech.symbol_level = self.conf["speech"]["symbolLevel"]
+        self._sync_formatting()
+        self.say(_("Configuration restored to factory defaults"))
+
+    def cmd_exit_menu_item(self):
+        """Exit, or NVDA's exit options (Exit, Restart) when that setting is on."""
+        if self.conf["general"].get("showExitOptions", False):
+            from .settings import Item, NVDAMenu
+            self.modal = NVDAMenu(self.say, [Item("E&xit", self.cmd_quit), Item("&Restart", self.cmd_restart)])
+            return
+        self.cmd_quit()
 
     def _check_speech_after_change(self, previous) -> None:
         """A synthesiser or voice that turns out silent must not leave NVDA mute: if nothing is heard
@@ -2049,6 +2190,8 @@ class ScreenReader(MoreCommands):
                 self.say(str(lines))
                 return
             self.show_document([l for l in lines if l.strip()])
+            if self.conf.get("ocr", {}).get("autoSayAllOnResult", False) and self.buffer is not None:
+                self._say_all_buffer(interrupt_first=False)
         work = lambda: self.ocr_recognize(target)  # noqa: E731
         if self.run_async:
             self.run_async(work, done)
@@ -2322,9 +2465,9 @@ class ScreenReader(MoreCommands):
     def _open_group(self, group: str):
         self.modal = Menu(self.say, self._group_settings(group))
 
-    def _open_dictionary(self):
+    def _open_dictionary(self, name: str = "default", title: str = "&Default dictionary..."):
         from .modes import DictionaryEditor
-        self.modal = DictionaryEditor(self.say, self.speech.speak_character)
+        self.modal = DictionaryEditor(self.say, self.speech.speak_character, name, title)
 
     def _open_symbols(self):
         from . import i18n
@@ -2362,6 +2505,8 @@ class ScreenReader(MoreCommands):
         object's role only when it is entered and "report role when mouse enters object" is on."""
         if element is None or not self.conf["mouse"]["enableMouseTracking"]:
             return
+        if self.conf["reviewCursor"].get("followMouse", False):
+            self.navigator, self.review = element, None
         if text_under and text_under.strip():
             text = text_under.strip()
             if self.conf["mouse"].get("reportObjectRoleOnMouseEnter") and element != getattr(self, "_mouse_element", None):

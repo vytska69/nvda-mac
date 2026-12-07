@@ -77,10 +77,24 @@ def entries(name: str = "default") -> list[Entry]:
     return _cache[name][1]
 
 
+# NVDA's three dictionaries, applied in its order: temporary (this session only), the current
+# voice's, then the default one.
+ACTIVE = ["temporary", "default"]
+TEMPORARY: list[Entry] = []
+
+
 def process(text: str, extra: Optional[list[Entry]] = None) -> str:
-    for entry in (extra or []) + entries("default"):
+    chain = list(extra or [])
+    for name in ACTIVE:
+        chain += TEMPORARY if name == "temporary" else entries(name)
+    for entry in chain:
         text = entry.sub(text)
     return text
+
+
+def voice_dictionary_name(synth: str, voice) -> str:
+    import re
+    return "voice-" + re.sub(r"[^A-Za-z0-9_.-]", "_", f"{synth}-{voice or 'default'}")
 
 
 def save(items: list[Entry], name: str = "default") -> None:

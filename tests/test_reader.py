@@ -294,15 +294,24 @@ def test_elements_list_find_and_menu():
     r.handle_key("nvda+f3")
     assert speech.spoken[-1] == "text home not found"      # quotes fall below punctuation level some
     r.handle_key("nvda+n")
-    assert speech.spoken[-1].startswith("NVDA Synthesizer macOS")
+    assert speech.spoken[-1] == "NVDA menu Preferences submenu p"
+    r.handle_key("enter")
+    assert speech.spoken[-1] == "Settings... s"
+    r.handle_key("enter")
+    assert speech.spoken[-1] == "NVDA Settings Categories General 1 of 16"
     r.handle_key("downArrow")
-    assert speech.spoken[-1].startswith("Language")
-    r.handle_key("downArrow"); r.handle_key("downArrow"); r.handle_key("downArrow")
-    assert speech.spoken[-1] == "Punctuation slash symbol level some"
-    r.handle_key("rightArrow")
+    assert speech.spoken[-1] == "Speech 2 of 16"
+    r.handle_key("tab")
+    assert speech.spoken[-1] == "Synthesizer combo box macOS"
+    while not speech.spoken[-1].startswith("Punctuation"):
+        r.handle_key("tab")
+    assert speech.spoken[-1] == "Punctuation slash symbol level combo box some"
+    r.handle_key("downArrow")
     assert speech.spoken[-1] == "most" and r.conf["speech"]["symbolLevel"] == "most"
-    r.handle_key("escape")
-    assert r.modal is None
+    r.handle_key("escape")                    # Cancel: the change is undone
+    assert r.modal is None and r.conf["speech"]["symbolLevel"] == "some"
+    r.handle_key("nvda+n"); r.handle_key("t", "t")
+    assert speech.spoken[-1] == "View log l"
 
 
 def test_typed_words_and_character_description():
@@ -1197,10 +1206,18 @@ def test_nvda_key_combinations_keep_control():
     assert gesture_name(1, CONTROL | OPTION) == "nvda+s"                            # Control+Option as NVDA
     r, speech = reader()
     r.handle_key("nvda+control+s")
-    assert speech.spoken[-1].startswith("Synthesizer")
+    assert speech.spoken[-1] == "NVDA Settings Categories Speech 2 of 16"
+    r.handle_key("tab")
+    assert speech.spoken[-1] == "Synthesizer combo box macOS"
     r.handle_key("escape")
-    r.handle_key("nvda+control+v")
-    assert speech.spoken[-1].startswith("Voice")
+    r.handle_key("nvda+control+d")
+    assert speech.spoken[-1].endswith("Document Formatting 12 of 16")
+    r.handle_key("tab")
+    assert speech.spoken[-1] == "Font name check box not checked"
+    r.handle_key("space")
+    assert speech.spoken[-1] == "checked" and r.conf["documentFormatting"]["reportFontName"] is True
+    r.handle_key("enter")                     # OK keeps it
+    assert r.conf["documentFormatting"]["reportFontName"] is True
 
 
 def test_silent_synthesizer_or_voice_is_undone():

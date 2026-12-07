@@ -219,7 +219,8 @@ def _main(argv=None) -> int:
     try:
         macos.run(reader, use_keyboard=not args.no_keyboard)
     finally:
-        config.save(conf)
+        if reader.base_conf["general"].get("saveConfigurationOnExit", True):
+            config.save(reader.base_conf)
     return 0
 
 

@@ -1,0 +1,680 @@
+"""NVDA's menu and Settings dialog, spoken, with NVDA's structure and labels (gui/__init__.py,
+gui/settingsDialogs.py).
+
+The NVDA menu (NVDA+N): Preferences (Settings..., Speech dictionaries, Punctuation/symbol
+pronunciation, Input gestures), Tools, Help, Configuration profiles, Revert / Save configuration,
+Exit; Up/Down, Right or Enter opens a submenu, Left or Escape closes it, a letter is the item's
+accelerator, as a Windows menu.
+
+The Settings dialog: the categories list, then each category's controls. Tab / Shift+Tab move
+between controls (Shift+Tab from the first goes back to the categories), Up/Down or Left/Right
+change a combo box or slider, Space checks a check box or presses a button, typing fills an edit
+field, Control+Tab / Control+Shift+Tab change category, Enter is OK, Escape is Cancel and undoes
+every change made in the dialog. Changes apply at once, as NVDA's do when you press Apply.
+
+Only what means something on a Mac is there; Windows-only options (sign-in screen, Windows OCR's
+API, touch screens, UI Automation, COM registration) are left out.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Any, Callable, Optional
+
+from .i18n import _, pgettext
+from .modes import Modal
+
+log = logging.getLogger(__name__)
+
+
+def plain(label: str) -> str:
+    return label.replace("&", "").rstrip(":").strip()
+
+
+def accelerator(label: str) -> str:
+    i = label.find("&")
+    return label[i + 1].lower() if 0 <= i < len(label) - 1 else ""
+
+
+# Controls ---------------------------------------------------------------------------------------
+class Control:
+    kind = ""
+
+    def __init__(self, label: str, get: Callable[[], Any], set: Callable[[Any], None]):
+        self.label, self.get, self.set = label, get, set
+        self.original = None
+
+    def remember(self) -> None:
+        if self.original is None:
+            try:
+                self.original = (self.get(),)
+            except Exception:
+                self.original = (None,)
+
+    def restore(self) -> None:
+        if self.original is not None and self.original[0] != self.get():
+            self.set(self.original[0])
+
+    def value_text(self) -> str:
+        return ""
+
+    def spoken(self) -> str:
+        return " ".join(p for p in (_(self.label).replace("&", "").rstrip(":") if self.label else "",
+                                    _(self.kind) if self.kind else "", self.value_text()) if p)
+
+    def change(self, step: int) -> Optional[str]:
+        return None
+
+
+class CheckBox(Control):
+    kind = "check box"
+
+    def value_text(self) -> str:
+        return _("checked") if self.get() else _("not checked")
+
+    def toggle(self) -> str:
+        self.remember()
+        self.set(not self.get())
+        return self.value_text()
+
+
+class Combo(Control):
+    kind = "combo box"
+
+    def __init__(self, label, get, set, values: Callable[[], list] | list, names: Callable[[Any], str] = str):
+        super().__init__(label, get, set)
+        self._values, self.names = values, names
+
+    @property
+    def values(self) -> list:
+        return self._values() if callable(self._values) else self._values
+
+    def value_text(self) -> str:
+        try:
+            return str(self.names(self.get()))
+        except Exception:
+            return str(self.get())
+
+    def change(self, step: int) -> Optional[str]:
+        values = self.values
+        if not values:
+            return None
+        current = self.get()
+        i = values.index(current) if current in values else -1
+        new = max(0, min(len(values) - 1, i + step))
+        if new == i:
+            return self.value_text()
+        self.remember()
+        self.set(values[new])
+        return self.value_text()
+
+
+class Slider(Control):
+    kind = "slider"
+
+    def __init__(self, label, get, set, low: int = 0, high: int = 100, step: int = 1):
+        super().__init__(label, get, set)
+        self.low, self.high, self.step = low, high, step
+
+    def value_text(self) -> str:
+        return str(self.get())
+
+    def change(self, step: int) -> Optional[str]:
+        current = self.get() or 0
+        new = max(self.low, min(self.high, current + step * self.step))
+        if new != current:
+            self.remember()
+            self.set(new)
+        return self.value_text()
+
+
+class Edit(Control):
+    kind = "edit"
+
+    def value_text(self) -> str:
+        return str(self.get() or "") or _("blank")
+
+    def type(self, char: str) -> None:
+        self.remember()
+        self.set(str(self.get() or "") + char)
+
+    def erase(self) -> Optional[str]:
+        text = str(self.get() or "")
+        if not text:
+            return None
+        self.remember()
+        self.set(text[:-1])
+        return text[-1]
+
+
+class Button(Control):
+    kind = "button"
+
+    def __init__(self, label: str, press: Callable[[], None]):
+        super().__init__(label, lambda: None, lambda v: None)
+        self.press = press
+
+
+class Panel:
+    def __init__(self, title: str, controls: Callable[[], list]):
+        self.title, self.make = title, controls
+        self._controls: Optional[list] = None
+
+    @property
+    def controls(self) -> list:
+        if self._controls is None:
+            self._controls = [c for c in self.make() if c is not None]
+        return self._controls
+
+
+# The Settings dialog -----------------------------------------------------------------------------
+class SettingsDialog(Modal):
+    def __init__(self, say, speak_char: Callable[[str], None], panels: list[Panel], start: int = 0,
+                 on_ok: Callable[[], None] = lambda: None):
+        super().__init__(say)
+        self.panels, self.speak_char, self.on_ok = panels, speak_char, on_ok
+        self.cat = max(0, min(start, len(panels) - 1))
+        self.pos = -1                    # -1: in the categories list
+        say(f"{_('NVDA Settings')} {_label_text('&Categories:')} {self._category()}")
+
+    def _category(self) -> str:
+        return f"{_(self.panels[self.cat].title)} " + \
+            _("{number} of {total}").format(number=self.cat + 1, total=len(self.panels))
+
+    @property
+    def controls(self) -> list:
+        return self.panels[self.cat].controls
+
+    def _announce(self) -> None:
+        if self.pos < 0:
+            self.say(self._category())
+        else:
+            self.say(self.controls[self.pos].spoken())
+
+    def _all_controls(self):
+        for panel in self.panels:
+            if panel._controls is not None:
+                yield from panel._controls
+
+    def handle(self, gesture: str, char: str) -> bool:
+        control = self.controls[self.pos] if self.pos >= 0 and self.controls else None
+        if gesture == "escape":                          # Cancel: every change undone
+            for c in reversed(list(self._all_controls())):
+                try:
+                    c.restore()
+                except Exception:
+                    log.exception("restoring %s", c.label)
+            self.closed = True
+            self.say(_("Cancel"))
+        elif gesture == "enter" and not isinstance(control, Button):
+            self.closed = True
+            self.on_ok()
+            self.say(_("OK"))
+        elif gesture in ("control+tab", "control+shift+tab"):
+            self.cat = (self.cat + (1 if gesture == "control+tab" else -1)) % len(self.panels)
+            self.pos = -1
+            self._announce()
+        elif gesture == "tab":
+            if self.controls:
+                self.pos = (self.pos + 1) % len(self.controls) if self.pos + 1 < len(self.controls) else -1
+            self._announce()
+        elif gesture == "shift+tab":
+            self.pos = self.pos - 1 if self.pos >= 0 else len(self.controls) - 1
+            self._announce()
+        elif self.pos < 0:
+            if gesture in ("downArrow", "upArrow"):
+                self.cat = max(0, min(len(self.panels) - 1, self.cat + (1 if gesture == "downArrow" else -1)))
+                self._announce()
+            elif len(char) == 1 and char.isprintable():
+                for k in list(range(self.cat + 1, len(self.panels))) + list(range(0, self.cat + 1)):
+                    if _(self.panels[k].title).lower().startswith(char.lower()):
+                        self.cat = k
+                        self._announce()
+                        break
+        elif isinstance(control, CheckBox) and gesture == "space":
+            self.say(control.toggle())
+        elif isinstance(control, Button) and gesture in ("space", "enter"):
+            control.press()
+        elif isinstance(control, (Combo, Slider)) and gesture in ("downArrow", "upArrow", "rightArrow", "leftArrow",
+                                                                  "pageDown", "pageUp", "home", "end"):
+            step = {"downArrow": 1, "rightArrow": 1, "upArrow": -1, "leftArrow": -1,
+                    "pageDown": 10, "pageUp": -10, "home": -100000, "end": 100000}[gesture]
+            if isinstance(control, Slider) and gesture in ("upArrow", "rightArrow", "downArrow", "leftArrow"):
+                step = 1 if gesture in ("upArrow", "rightArrow") else -1    # sliders: up is more
+            result = control.change(step)
+            if result is not None:
+                self.say(result)
+        elif isinstance(control, Edit):
+            if gesture in ("backspace", "delete"):
+                erased = control.erase()
+                if erased:
+                    self.speak_char(erased)
+            elif len(char) == 1 and char.isprintable():
+                control.type(char)
+                self.speak_char(char)
+        elif isinstance(control, Combo) and len(char) == 1 and char.isprintable():
+            values = control.values
+            names = [str(control.names(v)) for v in values]
+            current = values.index(control.get()) if control.get() in values else -1
+            for k in list(range(current + 1, len(values))) + list(range(0, current + 1)):
+                if names[k].lower().startswith(char.lower()):
+                    control.remember()
+                    control.set(values[k])
+                    self.say(control.value_text())
+                    break
+        return True
+
+
+def _label_text(label: str) -> str:
+    return _(label).replace("&", "").rstrip(":")
+
+
+# The NVDA menu ------------------------------------------------------------------------------------
+class Item:
+    def __init__(self, label: str, run: Callable[[], None]):
+        self.label, self.run = label, run
+
+
+class Sub:
+    def __init__(self, label: str, items: list):
+        self.label, self.items = label, items
+
+
+class NVDAMenu(Modal):
+    def __init__(self, say, items: list):
+        super().__init__(say)
+        self.stack = [(items, 0)]
+        say(f"NVDA {_('menu')} {self._item()}")
+
+    @property
+    def items(self) -> list:
+        return self.stack[-1][0]
+
+    @property
+    def pos(self) -> int:
+        return self.stack[-1][1]
+
+    def _set_pos(self, pos: int) -> None:
+        self.stack[-1] = (self.items, pos)
+
+    def _item(self) -> str:
+        item = self.items[self.pos]
+        text = _(item.label).replace("&", "")
+        key = accelerator(_(item.label))
+        if isinstance(item, Sub):
+            text += " " + _("submenu")
+        return f"{text} {key}" if key else text
+
+    def _activate(self, item) -> None:
+        if isinstance(item, Sub):
+            self.stack.append((item.items, 0))
+            self.say(self._item())
+        else:
+            self.closed = True
+            item.run()
+
+    def handle(self, gesture: str, char: str) -> bool:
+        if gesture in ("downArrow", "upArrow"):
+            self._set_pos((self.pos + (1 if gesture == "downArrow" else -1)) % len(self.items))
+            self.say(self._item())
+        elif gesture in ("home", "end"):
+            self._set_pos(0 if gesture == "home" else len(self.items) - 1)
+            self.say(self._item())
+        elif gesture in ("enter", "space") or (gesture == "rightArrow" and isinstance(self.items[self.pos], Sub)):
+            self._activate(self.items[self.pos])
+        elif gesture in ("escape", "leftArrow"):
+            if len(self.stack) > 1:
+                self.stack.pop()
+                self.say(self._item())
+            elif gesture == "escape":
+                self.closed = True
+        elif len(char) == 1 and char.isprintable():
+            matches = [i for i, it in enumerate(self.items) if accelerator(_(it.label)) == char.lower()]
+            if len(matches) == 1:
+                self._set_pos(matches[0])
+                self._activate(self.items[matches[0]])
+            elif matches:
+                after = [i for i in matches if i > self.pos] or matches
+                self._set_pos(after[0])
+                self.say(self._item())
+        return True
+
+
+# NVDA's settings panels, bound to the screen reader -------------------------------------------------
+def panels(reader: Any) -> list[Panel]:
+    from . import i18n, louis, synth as synths
+    conf = reader.conf
+
+    def section(name: str) -> dict:
+        return conf.setdefault(name, {})
+
+    def check(label: str, sec: str, key: str, default: bool, after: Callable[[bool], None] = None) -> CheckBox:
+        def setter(v):
+            section(sec)[key] = v
+            if after:
+                after(v)
+            reader._sync_formatting()
+        return CheckBox(label, lambda: section(sec).get(key, default), setter)
+
+    def combo(label, sec, key, default, values, names=str, after=None) -> Combo:
+        def setter(v):
+            section(sec)[key] = v
+            if after:
+                after(v)
+            reader._sync_formatting()
+        return Combo(label, lambda: section(sec).get(key, default), setter, values, names)
+
+    def slider(label, sec, key, default, low=0, high=100, step=1, after=None) -> Slider:
+        def setter(v):
+            section(sec)[key] = v
+            if after:
+                after(v)
+        return Slider(label, lambda: section(sec).get(key, default), setter, low, high, step)
+
+    on_off_names = {True: _("on"), False: _("off")}
+
+    # General
+    def general():
+        def set_language(lang):
+            i18n.set_language(lang)
+        return [
+            combo("NVDA &Language (requires restart):", "general", "language", "auto",
+                  ["auto"] + i18n.available_languages(), lambda v: _("User default") if v == "auto" else v, set_language),
+            check("&Save configuration when exiting NVDA", "general", "saveConfigurationOnExit", True),
+            check("Sho&w exit options when exiting NVDA", "general", "showExitOptions", False),
+            check("&Play sounds when starting or exiting NVDA", "general", "playStartAndExitSounds", True),
+            check("St&art NVDA after I sign in", "general", "startAfterSignIn", False, _set_login_item),
+            check("Automatically check for &updates to NVDA", "update", "autoCheck", True),
+        ]
+
+    # Speech (the synthesizer and NVDA's voice settings are on one page here)
+    def speech():
+        def voices():
+            try:
+                return [None] + [v[0] for v in type(reader.speech).voices()]
+            except Exception:
+                return [None]
+
+        def voice_name(v):
+            if v is None:
+                return _("User default")
+            for ident, name, *rest in _voices(reader):
+                if ident == v:
+                    return f"{name} {rest[0] if rest else ''}".strip()
+            return str(v).split(".")[-1]
+
+        supported = getattr(reader.speech, "supported_settings", ("voice", "rate"))
+        rate = Slider(pgettext("synth setting", "&Rate"),
+                      lambda: int(round((conf["speech"].get("rate") if conf["speech"].get("rate") is not None else 0.5) * 100)),
+                      lambda v: reader.set_speech_setting("rate", v), 0, 100, 5)
+        controls = [
+            Combo("Synthesizer", lambda: conf["speech"]["synth"], lambda v: reader.set_speech_setting("synth", v),
+                  list(synths.SYNTHS), lambda v: synths.NAMES[v]),
+            Combo(pgettext("synth setting", "&Voice"), lambda: conf["speech"].get("voice"),
+                  lambda v: reader.set_speech_setting("voice", v), voices, voice_name),
+            rate,
+        ]
+        for key, label in (("pitch", "&Pitch"), ("volume", "V&olume"), ("inflection", "&Inflection")):
+            if key in supported:
+                default = 100 if key == "volume" else 50
+                controls.append(Slider(pgettext("synth setting", label),
+                                       lambda key=key, default=default: conf["speech"].get(key, default),
+                                       lambda v, key=key: reader.set_speech_setting(key, v), 0, 100, 5))
+        controls += [
+            check("Automatic language switching (when supported)", "speech", "autoLanguageSwitching", True),
+            combo("Punctuation/symbol &level:", "speech", "symbolLevel", "some", ["none", "some", "most", "all"],
+                  lambda v: pgettext("symbolLevel", v), lambda v: setattr(reader.speech, "symbol_level", v)),
+            slider("Capital pitch change percentage", "speech", "capPitchChange", 30, 0, 100, 5,
+                   lambda v: setattr(reader.speech, "cap_pitch_change", v)),
+            check("Say &cap before capitals", "speech", "sayCapForCapitals", False),
+            check("&Beep for capitals", "speech", "beepForCapitals", False),
+            check("Unicode normali&zation", "speech", "unicodeNormalization", False),
+            check("Delayed descriptions for characters on cursor movement", "speech", "delayedCharacterDescriptions", False),
+            check("Include Unicode Consortium data (including emoji) when processing characters and symbols",
+                  "speech", "includeCLDR", True, lambda v: reader._set_cldr(v)),
+        ]
+        return controls
+
+    # Braille
+    def braille():
+        lang = lambda: i18n.resolve(conf["general"]["language"])  # noqa: E731
+
+        def set_table(table):
+            if reader.braille is not None:
+                reader.braille.table = louis.resolve(table, lang())
+        return [
+            combo("&Output table:", "braille", "translationTable", "auto", lambda: ["auto"] + [t["file"] for t in louis.tables()],
+                  lambda v: _("Automatic ({name})").format(name=_(louis.table_name(louis.default_table(lang()))))
+                  if v == "auto" else _(louis.table_name(v)), set_table),
+            combo("&Input table:", "braille", "inputTable", "auto",
+                  lambda: ["auto"] + [t["file"] for t in louis.tables(output=False)],
+                  lambda v: _("Automatic ({name})").format(name=_(louis.table_name(louis.default_input_table(lang()))))
+                  if v == "auto" else _(louis.table_name(v))),
+            combo("Braille mode:", "braille", "mode", "followCursors", ["followCursors", "speechOutput"],
+                  lambda v: _("follow cursors") if v == "followCursors" else _("speech output")),
+            check("&Show cursor", "braille", "showCursor", True),
+            combo("Tether B&raille:", "braille", "tetherTo", "auto", ["auto", "focus", "review"],
+                  lambda v: {"auto": _("automatically"), "focus": _("to focus"), "review": _("to review")}[v]),
+            check("Spea&k character when routing cursor in text", "braille", "speakOnRouting", False),
+            slider("Auto&matic scroll rate", "braille", "autoScrollSeconds", 3, 1, 20, 1),
+        ]
+
+    # Audio
+    def audio():
+        return [
+            combo("&Sound split mode:", "speech", "soundSplit", "off", ["off", "left", "right"],
+                  lambda v: {"off": _("Disabled"), "left": _("Left"), "right": _("Right")}[v],
+                  lambda v: getattr(reader.speech, "set_balance", lambda s: None)(v)),
+            check("Volume of NVDA sounds follows voice volume", "audio", "soundVolumeFollowsVoice", False),
+            slider("Volume of NVDA sounds", "audio", "soundVolume", 100, 0, 100, 5),
+        ]
+
+    # Vision
+    def vision():
+        def highlight(v):
+            if bool(v) != (reader.highlighter is not None):
+                reader.cmd_toggle_highlighter()
+        return [
+            check("Visual Highlight", "vision", "highlight", False, highlight),
+            check("Highlight system fo&cus", "vision", "highlightFocus", True),
+            check("Highlight navigator &object", "vision", "highlightNavigator", True),
+            check("Highlight browse &mode cursor", "vision", "highlightBrowse", True),
+        ]
+
+    def magnifier():
+        def enable(v):
+            if bool(v) != (reader.magnifier is not None):
+                reader.cmd_toggle_magnifier()
+        return [
+            CheckBox("&Enable magnifier (immediate effect)", lambda: reader.magnifier is not None, enable),
+            combo("&Zoom (%):", "magnifier", "zoom", 2.0, [1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 16.0],
+                  lambda v: f"{int(v * 100)}", lambda v: setattr(reader.magnifier, "zoom", v) if reader.magnifier else None),
+            combo("Color f&ilter:", "magnifier", "filter", "normal", ["normal", "grayscale", "inverted"],
+                  lambda v: {"normal": pgettext("magnifier", "Normal"), "grayscale": pgettext("magnifier", "Grayscale"),
+                             "inverted": pgettext("magnifier", "Inverted")}[v],
+                  lambda v: reader.magnifier.set_filter(v) if reader.magnifier else None),
+            check("Follow &mouse", "magnifier", "followMouse", True),
+            check("Follow &system focus", "magnifier", "followFocus", True),
+            check("Follow &navigator object", "magnifier", "followNavigator", True),
+        ]
+
+    # Keyboard
+    def keyboard():
+        return [
+            check("Caps Lock", "keyboard", "useCapsLockAsNVDAModifierKey", True),
+            check("Control+Option", "keyboard", "useControlOptionAsNVDAModifierKey", False),
+            check("Speak typed &characters:", "keyboard", "speakTypedCharacters", True),
+            check("Speak typed &words:", "keyboard", "speakTypedWords", False),
+            check("Speech &interrupt for typed characters", "keyboard", "speechInterruptForCharacters", True),
+            check("Speech i&nterrupt for Enter key", "keyboard", "speechInterruptForEnter", True),
+            check("&Beep if typing lowercase letters when caps lock is on", "keyboard", "beepForLowercaseWithCapslock", True),
+            check("Speak c&ommand keys", "keyboard", "speakCommandKeys", False),
+        ]
+
+    # Mouse
+    def mouse():
+        return [
+            check("Enable mouse &tracking", "mouse", "enableMouseTracking", True),
+            combo("Text &unit resolution:", "mouse", "mouseTextUnit", "paragraph",
+                  ["character", "word", "line", "paragraph"], lambda v: _(v)),
+            check("Report &object when mouse enters it", "mouse", "reportObjectRoleOnMouseEnter", False),
+            check("&Play audio coordinates when mouse moves", "mouse", "audioCoordinatesOnMouseMove", False),
+        ]
+
+    # Review Cursor
+    def review():
+        return [
+            check("Follow system &focus", "reviewCursor", "followFocus", True),
+            check("Follow System &Caret", "reviewCursor", "followCaret", True),
+            check("Follow &mouse cursor", "reviewCursor", "followMouse", False),
+            check("&Simple review mode", "reviewCursor", "simpleReviewMode", True),
+        ]
+
+    # Object Presentation
+    def objects():
+        return [
+            check("Report &tooltips", "presentation", "reportTooltips", False),
+            check("Report &notifications", "presentation", "reportNotifications", True),
+            check("Report object shortcut &keys", "presentation", "reportKeyboardShortcuts", True),
+            check("Report object &position information", "presentation", "reportObjectPositionInformation", True),
+            check("Report object &descriptions", "presentation", "reportObjectDescriptions", True),
+            combo("Progress &bar output:", "presentation", "progressBarOutput", "beep", ["off", "speak", "beep", "both"],
+                  lambda v: {"off": _("off"), "speak": _("Speak"), "beep": _("Beep"), "both": _("Speak and beep")}[v]),
+            check("Report backg&round progress bars", "presentation", "reportBackgroundProgressBars", False),
+            check("Report dynamic &content changes", "presentation", "reportDynamicContentChanges", True),
+        ]
+
+    # Browse Mode
+    def browse():
+        return [
+            combo("&Maximum number of characters on one line", "virtualBuffers", "maxLineLength", 100,
+                  [10, 20, 40, 60, 80, 100, 120, 150, 200, 250, 500, 1000, 10000]),
+            combo("&Number of lines per page", "virtualBuffers", "linesPerPage", 25, [5, 10, 15, 20, 25, 30, 40, 50, 100, 150]),
+            check("Use &screen layout (when supported)", "virtualBuffers", "useScreenLayout", True),
+            check("&Enable browse mode on page load", "virtualBuffers", "enableOnPageLoad", True),
+            check("Automatic &Say All on page load", "virtualBuffers", "autoSayAllOnPageLoad", True),
+            check("Include l&ayout tables", "virtualBuffers", "includeLayoutTables", False),
+            check("Automatic focus mode for focus changes", "virtualBuffers", "autoFocusFocusableElements", True),
+            check("Automatic focus mode for caret movement", "virtualBuffers", "autoPassThroughOnCaretMove", False),
+            check("Audio indication of focus and browse modes", "virtualBuffers", "passThroughAudioIndication", True),
+            check("&Trap all non-command gestures from reaching the document", "virtualBuffers", "trapNonCommandGestures", True),
+        ]
+
+    # Document Formatting (NVDA's order)
+    def formatting():
+        rows = [
+            ("&Font name", "reportFontName", False), ("Font &size", "reportFontSize", False),
+            ("Font attrib&utes", "reportFontAttributes", False),
+            ("Su&perscripts and subscripts", "reportSuperscriptsAndSubscripts", False),
+            ("E&mphasis", "reportEmphasis", False), ("Highlighted (mar&ked) text", "reportHighlight", True),
+            ("St&yle", "reportStyle", False), ("&Colors", "reportColor", False),
+            ("Commen&ts", "reportComments", True), ("&Editor revisions", "reportRevisions", True),
+            ("Spelling or grammar e&rrors", "reportSpellingErrors", True),
+            ("&Pages", "reportPage", True), ("Line &numbers", "reportLineNumber", False),
+            ("&Paragraph indentation", "reportParagraphIndentation", False), ("&Line spacing", "reportLineSpacing", False),
+            ("&Alignment", "reportAlignment", False),
+            ("&Tables", "reportTables", True), ("Cell c&oordinates", "reportTableCellCoords", True),
+            ("&Headings", "reportHeadings", True), ("Lin&ks", "reportLinks", True), ("Link type", "reportLinkType", True),
+            ("&Graphics", "reportGraphics", True), ("&Lists", "reportLists", True), ("Block &quotes", "reportBlockQuotes", True),
+            ("&Groupings", "reportGroupings", True), ("Lan&dmarks and regions", "reportLandmarks", True),
+            ("Arti&cles", "reportArticles", False), ("Fra&mes", "reportFrames", True),
+            ("&Figures and captions", "reportFigures", True), ("&Clickable", "reportClickable", True),
+        ]
+        controls = [check(label, "documentFormatting", key, default) for label, key, default in rows]
+        controls.insert(12, combo("Line &indentation reporting:", "documentFormatting", "reportLineIndentation", "off",
+                                  ["off", "speech", "tones", "both"],
+                                  lambda v: {"off": _("Off"), "speech": _("Speech"), "tones": _("Tones"),
+                                             "both": _("Both Speech and Tones")}[v]))
+        controls.insert(19, combo("H&eaders", "documentFormatting", "reportTableHeaders", "rowsAndColumns",
+                                  ["off", "rows", "columns", "rowsAndColumns"],
+                                  lambda v: {"off": _("Off"), "rows": _("Rows"), "columns": _("Columns"),
+                                             "rowsAndColumns": _("Rows and columns")}[v]))
+        controls.append(check("Report formatting chan&ges after the cursor (can cause a lag)", "documentFormatting",
+                              "detectFormatAfterCursor", False))
+        return controls
+
+    def navigation():
+        return [combo("&Paragraph style:", "virtualBuffers", "paragraphStyle", "handler",
+                      ["handler", "singleLineBreak", "multiLineBreak"],
+                      lambda v: {"handler": _("Handled by application"), "singleLineBreak": _("Single line break"),
+                                 "multiLineBreak": _("Multi line break")}[v])]
+
+    def remote():
+        r = section("remote")
+        return [
+            Combo("&Mode:", lambda: r.get("mode", "master"), lambda v: r.__setitem__("mode", v), ["master", "slave"],
+                  lambda v: pgettext("remote", "Controlling remote computer") if v == "master"
+                  else pgettext("remote", "Connected as controlled computer")),
+            Edit("&Host:", lambda: r.get("host", ""), lambda v: r.__setitem__("host", v)),
+            Edit("&Port:", lambda: str(r.get("port", 6837)), lambda v: r.__setitem__("port", int(v) if str(v).isdigit() else 6837)),
+            Edit("&Key:", lambda: r.get("key", ""), lambda v: r.__setitem__("key", v)),
+            check("Automatically &connect after NVDA starts", "remote", "autoConnect", False),
+            check("&Mute when controlling the local computer", "remote", "muteOnLocalControl", False),
+        ]
+
+    def ocr():
+        return [
+            combo("Recognition &language:", "ocr", "language", "auto",
+                  lambda: ["auto"] + [lang.replace("_", "-") for lang in i18n.available_languages()],
+                  lambda v: _("automatically") if v == "auto" else v),
+            check("Periodically &refresh recognized content", "ocr", "autoRefresh", False),
+            check("Automatically say all on result", "ocr", "autoSayAllOnResult", False),
+            check("Read unlabeled buttons from their picture", "ocr", "labelUnlabeledControls", True),
+            check("Read windows that show nothing to screen readers", "ocr", "autoRecognizeInaccessible", True),
+        ]
+
+    def privacy():
+        def curtain(v):
+            if bool(v) != (reader.curtain is not None):
+                reader.cmd_toggle_screen_curtain()
+
+        def level(v):
+            logging.getLogger().setLevel({"debug": logging.DEBUG, "info": logging.INFO, "warning": logging.WARNING}[v])
+        return [
+            combo("L&ogging level:", "general", "loggingLevel", "info", ["debug", "info", "warning"],
+                  lambda v: {"debug": _("debug"), "info": _("info"), "warning": _("warning")}[v], level),
+            CheckBox("Make screen black (immediate effect)", lambda: reader.curtain is not None, curtain),
+            check("&Play sound when toggling Screen Curtain", "screenCurtain", "playToggleSounds", True),
+        ]
+
+    return [
+        Panel("General", general), Panel("Speech", speech), Panel("Braille", braille), Panel("Audio", audio),
+        Panel("Vision", vision), Panel("Magnifier", magnifier), Panel("Keyboard", keyboard), Panel("Mouse", mouse),
+        Panel("Review Cursor", review), Panel("Object Presentation", objects), Panel("Browse Mode", browse),
+        Panel("Document Formatting", formatting), Panel("Document Navigation", navigation),
+        Panel("Remote Access", remote), Panel("Windows OCR", ocr), Panel("Privacy and Security", privacy),
+    ]
+
+
+def _voices(reader) -> list:
+    try:
+        return list(type(reader.speech).voices())
+    except Exception:
+        return []
+
+
+PANEL_INDEX = {"general": 0, "speech": 1, "synthesizer": 1, "voice": 1, "braille": 2, "audio": 3, "vision": 4,
+               "magnifier": 5, "keyboard": 6, "mouse": 7, "review": 8, "object_presentation": 9, "browse_mode": 10,
+               "document_formatting": 11, "document_navigation": 12, "remote": 13, "ocr": 14, "privacy": 15}
+
+
+def _set_login_item(on: bool) -> None:
+    """NVDA's "Start NVDA after I sign in": a LaunchAgent that opens NVDA for Mac at login."""
+    import os
+    import pathlib
+    import sys
+    path = pathlib.Path(os.path.expanduser("~/Library/LaunchAgents/org.nvdamac.screenreader.plist"))
+    if not on:
+        path.unlink(missing_ok=True)
+        return
+    program = sys.executable if getattr(sys, "frozen", False) else None
+    args = [program] if program else [sys.executable, "-m", "nvdamac"]
+    items = "".join(f"<string>{a}</string>" for a in args)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>org.nvdamac.screenreader</string>
+<key>ProgramArguments</key><array>{items}</array>
+<key>RunAtLoad</key><true/>
+</dict></plist>
+""")

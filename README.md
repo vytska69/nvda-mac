@@ -309,18 +309,29 @@ updated in the background and the cursor stays on the same text. NVDA+F5 refresh
 Emoji and other Unicode symbols are read by name in every language, from the Unicode Consortium's
 CLDR data as NVDA does (nvaccess/nvda-cldr).
 
-### NVDA's other settings and sounds
+### The NVDA menu and Settings, as on Windows
 
-NVDA+N › Speech, Keyboard, Mouse, Browse Mode, Object Presentation and Review Cursor hold the rest of
-NVDA's settings: say "cap" before capitals, beep for capitals, capital pitch, automatic language
-switching, typing interrupts, beep for lowercase with caps lock, the mouse text unit and role on
-entering, browse mode's line length (100) and lines per page (25), automatic focus mode, layout
-tables, tooltips, notifications, shortcut keys, position information, descriptions, background
-progress bars, simple review mode and what the review cursor follows. NVDA's own sounds play as in
-NVDA: start and exit, focus and browse mode (instead of the words, NVDA's default), screen curtain,
-and Remote Access. Visual Highlight draws NVDA's frames around the focus, the navigator object and
-the browse cursor. Check for update looks at the newest release. On the first start a short welcome
-explains the NVDA key.
+NVDA+N opens NVDA's menu with Windows NVDA's structure: Preferences (Settings..., Speech
+dictionaries with the default, voice and temporary dictionaries, Punctuation/symbol pronunciation,
+Input gestures), Tools (View log, Speech viewer, Braille viewer, Add-on store, Python console,
+Reload plugins, Remote Access), Help (User Guide, Commands Quick Reference, What's new, NV Access web
+site, License, Welcome dialog, Check for update, About), Configuration profiles, Revert to saved
+configuration, Reset configuration to factory defaults, Save configuration, Exit. Up/Down, Right or
+Enter opens a submenu, Left or Escape closes it, the underlined letter runs an item.
+
+Settings... is NVDA's Settings dialog: the categories (General, Speech, Braille, Audio, Vision,
+Magnifier, Keyboard, Mouse, Review Cursor, Object Presentation, Browse Mode, Document Formatting,
+Document Navigation, Remote Access, OCR, Privacy and Security) with NVDA's options, labels and
+translations. Tab / Shift+Tab move between options, Up/Down change a combo box or slider, Space
+checks a check box, Control+Tab changes category, Enter is OK, Escape is Cancel and undoes the
+changes. NVDA+Control+G, S, V, A, U, K, M, O, B, D and W open it at General, Speech (synthesizer and
+voice), Braille, Audio, Keyboard, Mouse, Object Presentation, Browse Mode, Document Formatting and
+Magnifier, as on Windows. Options that only exist on Windows (sign-in screen, UI Automation, touch
+screens, COM registration) are not there.
+
+A synthesizer or voice that makes no sound is undone after four seconds, so NVDA never stays mute.
+NVDA's own sounds play as in NVDA (start and exit, focus and browse mode, screen curtain, Remote
+Access). On the first start a short welcome explains the NVDA key.
 
 ### Every other NVDA command
 

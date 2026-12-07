@@ -851,57 +851,25 @@ class MoreCommands:
         self.conf["braille"]["mode"] = mode
         self.say(_("Braille mode %s") % (_("speech output") if mode == "speechOutput" else _("follow cursors")))
 
-    # NVDA's settings dialogs (NVDA+Control+G, S, V, A, U, K, M, O, B, D, W), spoken -----------------
-    def _dialog(self, title: str, items: list):
-        from .modes import Menu
-        self.speech.cancel()
-        self.modal = Menu(self.say, items, title=title)
-
-    def _menu_setting(self, *labels: str) -> list:
-        from .modes import Setting
-        wanted = [l.replace("&", "").rstrip(":").lower() for l in labels]
-        found = []
-        for item in self.menu_items():
-            if isinstance(item, Setting) and item.label.replace("&", "").rstrip(":").lower() in wanted:
-                found.append(item)
-        return found
-
-    def cmd_dialog_general(self):
-        from .i18n import _ as t
-        self._dialog(t("General"), self._menu_setting("Language") + self._group_settings("general"))
-
-    def cmd_dialog_synthesizer(self):
-        self._dialog(_("Synthesizer"), self._menu_setting("Synthesizer"))
-
-    def cmd_dialog_voice(self):
-        self._dialog(_("Voice"), self._menu_setting("Voice", "Rate", "Punctuation/symbol level") +
-                     self._group_settings("speech"))
-
-    def cmd_dialog_braille(self):
-        self._dialog(_("Braille"), self._menu_setting("Output table", "Input table") + self._group_settings("braille"))
-
-    def cmd_dialog_audio(self):
-        self._dialog(_("Audio"), self._menu_setting("Sound split mode"))
-
-    def cmd_dialog_keyboard(self):
-        self._dialog(_("Keyboard"), self._menu_setting("Speak typed characters", "Speak typed words") +
-                     self._group_settings("keyboard"))
-
-    def cmd_dialog_mouse(self):
-        self._dialog(_("Mouse"), self._menu_setting("Enable mouse tracking") + self._group_settings("mouse"))
-
-    def cmd_dialog_object_presentation(self):
-        self._dialog(_("Object Presentation"), self._group_settings("objects"))
-
-    def cmd_dialog_browse_mode(self):
-        self._dialog(_("Browse Mode"), self._group_settings("browse"))
-
-    def cmd_dialog_document_formatting(self):
-        self._open_document_formatting()
-        self.modal.title = _("Document formatting")
-
-    def cmd_dialog_magnifier(self):
-        self._dialog(_("Magnifier"), self._group_settings("magnifier"))
+    # NVDA's settings dialogs (NVDA+Control+G, S, V, A, U, K, M, O, B, D, W): the Settings dialog at
+    # that category, as on Windows.
+    def cmd_dialog_general(self): self.open_settings(0)
+    def cmd_dialog_synthesizer(self): self.open_settings(1)
+    def cmd_dialog_voice(self): self.open_settings(1)
+    def cmd_dialog_braille(self): self.open_settings(2)
+    def cmd_dialog_audio(self): self.open_settings(3)
+    def cmd_dialog_vision(self): self.open_settings(4)
+    def cmd_dialog_magnifier(self): self.open_settings(5)
+    def cmd_dialog_keyboard(self): self.open_settings(6)
+    def cmd_dialog_mouse(self): self.open_settings(7)
+    def cmd_dialog_review_cursor(self): self.open_settings(8)
+    def cmd_dialog_object_presentation(self): self.open_settings(9)
+    def cmd_dialog_browse_mode(self): self.open_settings(10)
+    def cmd_dialog_document_formatting(self): self.open_settings(11)
+    def cmd_dialog_document_navigation(self): self.open_settings(12)
+    def cmd_dialog_remote(self): self.open_settings(13)
+    def cmd_dialog_ocr(self): self.open_settings(14)
+    def cmd_dialog_privacy(self): self.open_settings(15)
 
 
 for _name in FORMATTING_TOGGLES:

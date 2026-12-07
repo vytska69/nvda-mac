@@ -337,7 +337,8 @@ def run(reader, use_keyboard=True):
             frame = ocr.element_frame(window)
         if frame is None:
             raise ValueError("no position on screen")
-        return ocr.recognize(frame)
+        language = reader.conf.get("ocr", {}).get("language", "auto")
+        return ocr.recognize(frame, None if language == "auto" else [language])
     reader.ocr_recognize = recognize
 
     def capture_allowed():
@@ -437,6 +438,12 @@ def run(reader, use_keyboard=True):
         poll_focus()
         AppHelper.callLater(0.3, poll_loop)
     AppHelper.callLater(1.0, poll_loop)
+    # NVDA's "Automatically connect after NVDA starts" (Remote Access) and update check.
+    remote_conf = reader.conf.get("remote", {})
+    if remote_conf.get("autoConnect") and remote_conf.get("key"):
+        AppHelper.callLater(2.0, lambda: reader.remote_connect(dict(remote_conf)))
+    if reader.conf.get("update", {}).get("autoCheck", True):
+        AppHelper.callLater(15.0, lambda: reader.cmd_check_for_update(quiet=True))
     log.info("NVDA for Mac is running")
     AppHelper.runConsoleEventLoop(installInterrupt=True)
     if caps is not None:
