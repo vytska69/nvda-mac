@@ -37,3 +37,17 @@ jobs:
           python -c "from nvdamac.core import ScreenReader; from nvdamac.speech import LogSpeech; from nvdamac.settingswindow import SettingsWindow; r = ScreenReader(LogSpeech()); w = SettingsWindow(r.menu_items(), r._formatting_settings(), lambda: None); w.target.changed_(type('P', (), {'tag': lambda s: 4, 'indexOfSelectedItem': lambda s: 2})()); print('settings window ok', len(w.settings), r.conf['speech']['symbolLevel']); w.close()"
           python -c "from nvdamac.highlighter import Highlighter; h = Highlighter({'focus': lambda: (10, 10, 100, 30), 'navigator': lambda: None, 'browse': lambda: (50, 60, 20, 20)}); h.update(); h.close(); print('highlighter ok')"
           python -c "from nvdamac.system import play_wave; play_wave('start'); print('sounds ok')"
+      - name: The screen reader really starts
+        run: |
+          NVDAMAC_CONFIG_DIR="$(mktemp -d)" python -m nvdamac --no-speech -v > run.log 2>&1 &
+          pid=$!
+          for _ in $(seq 1 40); do
+            if grep -q "NVDA for Mac is running\|waiting for the Accessibility permission\|could not start" run.log; then break; fi
+            kill -0 $pid 2>/dev/null || break
+            sleep 1
+          done
+          sleep 3
+          kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true
+          cat run.log
+          grep -q "NVDA for Mac is running\|waiting for the Accessibility permission" run.log
+          ! grep -q "Traceback\|could not start" run.log

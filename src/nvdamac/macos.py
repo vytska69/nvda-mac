@@ -38,6 +38,23 @@ NOTIFICATIONS = (
 )
 
 
+# AXObserver callbacks must be PyObjC closures made with callbackFor; they hand the notification to
+# the one Apps object (a bound method of it is not accepted: "Callable argument is not a PyObjC closure").
+_apps = None
+
+
+@objc.callbackFor(AS.AXObserverCreateWithInfoCallback)
+def _info_callback(observer, ref, name, info, refcon):
+    if _apps is not None:
+        _apps._notification_info(observer, ref, name, info, refcon)
+
+
+@objc.callbackFor(AS.AXObserverCreate)
+def _plain_callback(observer, ref, name, refcon):
+    if _apps is not None:
+        _apps._notification(observer, ref, name, refcon)
+
+
 class Apps(NSObject):
     """Follows the frontmost application and feeds its notifications to the screen reader."""
 
@@ -104,10 +121,13 @@ class Apps(NSObject):
     @objc.python_method
     def _observe(self, pid, element):
         # The info callback also gets the notification's userInfo (an announcement's text).
+        global _apps
+        _apps = self
         try:
-            err, observer = AS.AXObserverCreateWithInfoCallback(pid, self._notification_info, None)
+            err, observer = AS.AXObserverCreateWithInfoCallback(pid, _info_callback, None)
         except Exception:
-            err, observer = AS.AXObserverCreate(pid, self._notification, None)
+            log.debug("info callback", exc_info=True)
+            err, observer = AS.AXObserverCreate(pid, _plain_callback, None)
         if err != 0:
             log.warning("no observer for pid %s (error %s)", pid, err)
             return
