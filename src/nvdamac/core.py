@@ -135,6 +135,8 @@ class ScreenReader:
         self.virtual_document = False    # the buffer is an OCR result, not a page
         self.app_name = ""               # the frontmost app, for add-on app modules
         self.app_gestures: dict = {}     # app name -> {gesture: callable}
+        self.plugins: list = []          # (app name or None, plugin): add-ons' global plugins and app modules
+        self.focus_gestures: dict = {}   # gestures of the focus object's overlay classes (add-ons)
         self.ocr_recognize = None        # (element) -> lines; set by macos.run
         self.run_async = None            # (work, then); set by macos.run
         self.review_mode = "object"
@@ -162,9 +164,42 @@ class ScreenReader:
         return buffer
 
     # Events -------------------------------------------------------------------------------------
+    def event_plugins(self) -> list:
+        """Add-on plugins that get events now: global plugins, then the active app's module (NVDA's order)."""
+        return [p for app, p in self.plugins if app is None] + [p for app, p in self.plugins if app == self.app_name]
+
+    def _run_event(self, name: str, element: Any, default: Callable[[], None]) -> None:
+        """NVDA's event chain: each add-on's event_<name>(obj, nextHandler), then the object's own."""
+        plugins = [p for p in self.event_plugins() if hasattr(p, "event_" + name)]
+        overlays = False
+        if self.plugins:
+            from .addonapi import make_object, gestures_of, NVDAObject
+            from .addons import gesture_name
+            obj = make_object(element)
+            overlays = type(obj) is not NVDAObject
+            if name == "gainFocus":
+                self.focus_gestures = {gesture_name(g): f for g, f in gestures_of(obj).items()} if overlays else {}
+        if not plugins and not overlays:
+            default()
+            return
+
+        def call(i: int) -> None:
+            if i < len(plugins):
+                try:
+                    getattr(plugins[i], "event_" + name)(obj, lambda: call(i + 1))
+                except Exception:
+                    log.exception("event_%s in %s", name, plugins[i])
+                    call(i + 1)
+            else:
+                getattr(obj, "event_" + name, lambda: default())()
+        call(0)
+
     def focus_changed(self, element: Any) -> None:
         if element is None or self.app_name in self.sleeping_apps:
             return
+        self._run_event("gainFocus", element, lambda: self._default_focus(element))
+
+    def _default_focus(self, element: Any) -> None:
         self.focus = self.navigator = element
         self.review = None
         if self.virtual_document:
@@ -216,8 +251,11 @@ class ScreenReader:
 
     def value_changed(self, element: Any) -> None:
         """Value changes of the focused object only (sliders, progress bars); text is caret-driven."""
-        if self.app_name in self.sleeping_apps:
+        if self.app_name in self.sleeping_apps or element is None:
             return
+        self._run_event("valueChange", element, lambda: self._default_value_change(element))
+
+    def _default_value_change(self, element: Any) -> None:
         if self.focus is not None and element == self.focus and element.role not in TEXT_ROLES:
             value = element.get("AXValueDescription") or element.get("AXValue")
             if value is not None:
@@ -252,6 +290,12 @@ class ScreenReader:
             return
         self._activate_profile(self.base_conf.get("profileTriggers", {}).get(self.app_name))
         self.say(name)
+        for app_name, plugin in self.plugins:
+            if app_name == self.app_name and hasattr(plugin, "event_appModule_gainFocus"):
+                try:
+                    plugin.event_appModule_gainFocus()
+                except Exception:
+                    log.exception("event_appModule_gainFocus in %s", plugin)
 
     # Keys -----------------------------------------------------------------------------------------
     def handle_key(self, gesture: str, char: str = "") -> bool:
@@ -273,8 +317,12 @@ class ScreenReader:
             if self.modal.closed:
                 self.modal = None
             return used
-        addon = self.app_gestures.get(self.app_name, {}).get(gesture) or self.addon_gestures.get(gesture)
+        overlay = self.focus_gestures.get(gesture)
+        addon = (overlay and (lambda: overlay(None))) or self.app_gestures.get(self.app_name, {}).get(gesture) \
+            or self.addon_gestures.get(gesture)
         if addon is not None:
+            if hasattr(self, "note_script"):
+                self.note_script(gesture)
             try:
                 addon()
             except Exception:

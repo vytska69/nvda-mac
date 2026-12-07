@@ -182,6 +182,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 App modules go in `.../addons/<name>/appModules/<app>.py`, named after the app's executable in
 lower case (`safari.py`, `mail.py`); their gestures work only in that app.
 
+Also there: `controlTypes` (NVDA's Role and State, with their translated names), `NVDAObjects`
+(name, role, value, description, states, location, parent, children, next, previous, setFocus,
+doAction), `event_gainFocus` / `event_valueChange` / `event_appModule_gainFocus` with `nextHandler`,
+`chooseNVDAObjectOverlayClasses` with overlay scripts, `api.getFocusObject` / `getForegroundObject` /
+`copyToClip`, `ui.browseableMessage`, `tones.beep`, `scriptHandler.getLastScriptRepeatCount`,
+`keyboardHandler`, `logHandler`, `config.conf`. Add-ons that use `wx` (NVDA's GUI) or Windows APIs
+do not run.
+
 ### Add-on Store
 
 The NVDA menu opens NVDA's Add-on Store (addonStore.nvaccess.org): Up/Down through the add-ons,

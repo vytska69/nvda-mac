@@ -28,7 +28,7 @@ nvdamac = "nvdamac.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-nvdamac = ["locale/*/*.json", "locale/*/*.dic", "braille_tables.json", "speechplayer/native/*", "speechplayer/libspeechPlayer.*"]
+nvdamac = ["locale/*/*.json", "locale/*/*.dic", "braille_tables.json", "control_types.json", "speechplayer/native/*", "speechplayer/libspeechPlayer.*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

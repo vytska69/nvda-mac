@@ -565,3 +565,39 @@ def test_liblouis_contracted_braille_and_routing_positions():
     cells, positions = braille.translate("en-ueb-g2.ctb", "the knowledge")
     assert cells == "\u282e\u2800\u2805" and positions == [0, 3, 4]
     assert braille.translate(None, "abc") == ("abc", [0, 1, 2])
+
+
+def test_addon_events_overlays_and_control_types(tmp_path, monkeypatch):
+    from nvdamac import addons
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    plugin_dir = tmp_path / "addons" / "events" / "globalPlugins"
+    plugin_dir.mkdir(parents=True)
+    (plugin_dir / "events.py").write_text(
+        "import globalPluginHandler, ui, controlTypes, api, scriptHandler\n"
+        "from NVDAObjects import NVDAObject\n"
+        "class Loud(NVDAObject):\n"
+        "    @scriptHandler.script(gesture='kb:NVDA+shift+l')\n"
+        "    def script_loud(self, gesture):\n"
+        "        ui.message('LOUD ' + self.name)\n"
+        "class GlobalPlugin(globalPluginHandler.GlobalPlugin):\n"
+        "    def chooseNVDAObjectOverlayClasses(self, obj, clsList):\n"
+        "        if obj.role == controlTypes.Role.BUTTON:\n"
+        "            clsList.insert(0, Loud)\n"
+        "    def event_gainFocus(self, obj, nextHandler):\n"
+        "        if obj.role == controlTypes.Role.CHECKBOX and controlTypes.State.CHECKED in obj.states:\n"
+        "            ui.message('ticked')\n"
+        "            return\n"
+        "        nextHandler()\n")
+    r, speech = reader()
+    addons.load(r)
+    import controlTypes
+    assert controlTypes.Role.BUTTON.displayString == "button" and controlTypes.ROLE_LINK == controlTypes.Role.LINK
+    r.focus_changed(Fake("AXCheckBox", AXTitle="Wi-Fi", AXValue=1))
+    assert speech.spoken[-1] == "ticked"
+    r.focus_changed(Fake("AXButton", AXTitle="Save"))
+    assert speech.spoken[-1] == "Save button"
+    assert r.handle_key("nvda+shift+l") and speech.spoken[-1] == "LOUD Save"
+    r.focus_changed(Fake("AXLink", AXTitle="Home"))
+    assert not r.handle_key("nvda+shift+l") or speech.spoken[-1] != "LOUD Home"
+    import api
+    assert api.getFocusObject().role == controlTypes.Role.LINK and api.getFocusObject().name == "Home"

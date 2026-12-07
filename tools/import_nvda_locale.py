@@ -42,6 +42,10 @@ def used_messages():
     import json
     for table in json.loads((PKG / "braille_tables.json").read_text(encoding="utf-8"))["tables"]:
         found.add(("", table["name"], ""))          # braille table names, spoken in the settings
+    control = json.loads((PKG / "control_types.json").read_text(encoding="utf-8"))
+    for table in ("roleLabels", "stateLabels", "negativeStateLabels"):
+        for ctx, msgid in control[table].values():   # controlTypes display strings, for add-ons
+            found.add((ctx, msgid, ""))
     return found
 
 
