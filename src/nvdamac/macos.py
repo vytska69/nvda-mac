@@ -6,6 +6,7 @@ when the app first comes to the front.
 from __future__ import annotations
 
 import logging
+import os
 
 import ApplicationServices as AS
 import objc
@@ -57,6 +58,11 @@ def _plain_callback(observer, ref, name, refcon):
         _apps._notification(observer, ref, name, refcon)
 
 
+def AppKit_NSApp():
+    from AppKit import NSApp
+    return NSApp
+
+
 class Apps(NSObject):
     """Follows the frontmost application and feeds its notifications to the screen reader."""
 
@@ -104,6 +110,8 @@ class Apps(NSObject):
     def _activate(self, app, announce=True):
         self._observe_system()                 # a system process may have restarted (Dock, Control Center)
         pid = app.processIdentifier()
+        if pid == os.getpid():
+            return                        # NVDA's own window or menu: spoken by NVDA itself
         element = Element.application(pid)
         element.enable_full_tree()
         if pid not in self.observers:
@@ -413,6 +421,7 @@ def run(reader, use_keyboard=True):
     reader.battery_status = battery_status
     reader.run_async = addonstore._thread_then_main
     reader.call_later = lambda delay, func: AppHelper.callLater(delay, func)
+    reader.native_gui = True                          # NVDA's dialogs and menu as real windows
     reader.call_main = AppHelper.callAfter          # work from other threads (Remote Access) runs here
     from . import system
     reader.system = system.MacSystem()
@@ -437,6 +446,9 @@ def run(reader, use_keyboard=True):
     last_seen = {"focus": None}
 
     def poll_focus(deep: bool = False):
+        from . import nativegui
+        if nativegui.own_window_active() or AppKit_NSApp().isActive():
+            return                        # NVDA's own window: it speaks it itself (no Accessibility API on itself)
         try:
             focus = system_wide.get("AXFocusedUIElement")
             if deep and focus is not None:

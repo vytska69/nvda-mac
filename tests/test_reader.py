@@ -302,7 +302,7 @@ def test_elements_list_find_and_menu():
     r.handle_key("downArrow")
     assert speech.spoken[-1] == "Speech 2 of 16"
     r.handle_key("tab")
-    assert speech.spoken[-1] == "Synthesizer combo box macOS"
+    assert speech.spoken[-1] == "Synthesizer edit read only macOS"
     while not speech.spoken[-1].startswith("Punctuation"):
         r.handle_key("tab")
     assert speech.spoken[-1] == "Punctuation slash symbol level combo box some"
@@ -1205,10 +1205,15 @@ def test_nvda_key_combinations_keep_control():
     assert gesture_name(125, CONTROL | OPTION, 0) == "control+option+downArrow"      # a table key, not NVDA
     assert gesture_name(1, CONTROL | OPTION) == "nvda+s"                            # Control+Option as NVDA
     r, speech = reader()
-    r.handle_key("nvda+control+s")
+    r.handle_key("nvda+control+s")                   # NVDA's Select Synthesizer dialog
+    assert speech.spoken[-1] == "Select Synthesizer dialog Synthesizer combo box macOS"
+    r.handle_key("escape")
+    r.handle_key("nvda+control+v")
     assert speech.spoken[-1] == "NVDA Settings Categories Speech 2 of 16"
     r.handle_key("tab")
-    assert speech.spoken[-1] == "Synthesizer combo box macOS"
+    assert speech.spoken[-1] == "Synthesizer edit read only macOS"
+    r.handle_key("tab")
+    assert speech.spoken[-1] == "Change... button"
     r.handle_key("escape")
     r.handle_key("nvda+control+d")
     assert speech.spoken[-1].endswith("Document Formatting 12 of 16")

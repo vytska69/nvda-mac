@@ -854,7 +854,7 @@ class MoreCommands:
     # NVDA's settings dialogs (NVDA+Control+G, S, V, A, U, K, M, O, B, D, W): the Settings dialog at
     # that category, as on Windows.
     def cmd_dialog_general(self): self.open_settings(0)
-    def cmd_dialog_synthesizer(self): self.open_settings(1)
+    def cmd_dialog_synthesizer(self): self.open_synthesizer_dialog()
     def cmd_dialog_voice(self): self.open_settings(1)
     def cmd_dialog_braille(self): self.open_settings(2)
     def cmd_dialog_audio(self): self.open_settings(3)

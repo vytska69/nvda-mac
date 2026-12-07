@@ -1,10 +1,10 @@
 name: Installer
 
 # Builds the installers (.dmg and .pkg, Apple silicon and Intel) and puts them on GitHub Releases:
-# started by hand it updates the "latest" pre-release; a tag v1.2.3 makes a release of its own.
-# (Not on every push: two macOS builds per push use up a private repository's monthly minutes.)
+# every push to main updates the "latest" pre-release; a tag v1.2.3 makes a release of its own.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 

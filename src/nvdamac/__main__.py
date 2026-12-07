@@ -212,7 +212,7 @@ def _main(argv=None) -> int:
             from . import guard
             atexit.register(permissions.start_voiceover)
             guard.voiceover_was_on(True)              # VoiceOver comes back even if NVDA crashes
-    if not args.no_speech:
+    if True:
         # Tab must reach every control, as on Windows: macOS's keyboard navigation goes on while NVDA
         # runs (System Settings' pages are unreachable without it) and back as it was afterwards.
         try:
@@ -292,12 +292,12 @@ def _test_synths() -> int:
     from .speech import Speech
     faulthandler.enable(_sys.stderr)
     reader = ScreenReader(Speech(None, None, "some"), config.load())
-    reader.open_settings(1)
-    reader.handle_key("tab")
     print("focus:", type(reader.speech).__name__, flush=True)
     for key in ("downArrow", "downArrow", "upArrow", "upArrow"):
         before = time.monotonic()
+        reader.cmd_dialog_synthesizer()            # NVDA+Control+S: Select Synthesizer
         reader.handle_key(key)
+        reader.handle_key("enter")                 # OK applies the choice
         reader.say("testing the synthesizer")
         end = time.monotonic() + 6
         while reader.speech.last_audio < before and time.monotonic() < end:
@@ -305,7 +305,6 @@ def _test_synths() -> int:
         _pump(0.5)
         print(key, "->", reader.conf["speech"]["synth"], type(reader.speech).__name__,
               "heard" if reader.speech.last_audio >= before else "SILENT", flush=True)
-    reader.handle_key("escape")
     print("synth test done", flush=True)
     return 0
 

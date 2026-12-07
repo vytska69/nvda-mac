@@ -1938,7 +1938,6 @@ class ScreenReader(MoreCommands):
                 ]),
                 Item("&Punctuation/symbol pronunciation...", self._open_symbols),
                 Item("I&nput gestures...", self._open_input_gestures),
-                Item("Settings window", self.cmd_settings_window),
             ]),
             Sub("&Tools", [
                 Item("View &log", self.cmd_view_log),
@@ -1965,13 +1964,45 @@ class ScreenReader(MoreCommands):
             Item("&Save configuration", self.cmd_save_configuration),
             Item("E&xit", self.cmd_exit_menu_item),
         ]
+        if self.native_gui and self.call_later is not None:
+            from . import nativegui
+            # After the key's event tap callback has returned: the menu runs its own event loop.
+            self.call_later(0.05, lambda: nativegui.open_menu(self, tree))
+            return
         self.modal = NVDAMenu(self.say, tree)
 
     def open_settings(self, category: int = 0):
-        """NVDA's Settings dialog at a category (NVDA+Control+G, S, V, ...)."""
+        """NVDA's Settings dialog at a category (NVDA+Control+G, V, ...): a real window as on Windows."""
         from .settings import SettingsDialog, panels
         self.speech.cancel()
+        if self.native_gui and self.call_later is not None:
+            from . import nativegui
+            self.call_later(0.05, lambda: nativegui.open_settings(self, category))
+            return
         self.modal = SettingsDialog(self.say, self.speech.speak_character, panels(self), category)
+
+    def open_synthesizer_dialog(self):
+        """NVDA+Control+S: Select Synthesizer (a combo box, OK, Cancel); the choice applies on OK."""
+        from . import synth as synths
+        from .settings import Combo, Panel, SettingsDialog
+        self.speech.cancel()
+        if self.native_gui and self.call_later is not None:
+            from . import nativegui
+            self.call_later(0.05, lambda: nativegui.open_synthesizer(self))
+            return
+        chosen = {"value": self.conf["speech"]["synth"]}
+        combo = Combo("&Synthesizer:", lambda: chosen["value"], lambda v: chosen.__setitem__("value", v),
+                      list(synths.SYNTHS), lambda v: synths.NAMES[v])
+
+        def ok():
+            if chosen["value"] != self.conf["speech"]["synth"]:
+                self.set_speech_setting("synth", chosen["value"])
+        dialog = SettingsDialog(lambda text: None, self.speech.speak_character,
+                                [Panel("Select Synthesizer", lambda: [combo])], 0, on_ok=ok)
+        dialog.say = self.say
+        dialog.pos = 0
+        self.say(f"{_('Select Synthesizer')} {_('dialog')} {combo.spoken()}")
+        self.modal = dialog
 
     def set_speech_setting(self, key: str, value) -> None:
         """A voice setting from the Settings dialog or the synth ring, applied to the synthesiser."""
@@ -2532,6 +2563,7 @@ class ScreenReader(MoreCommands):
     # Mouse and app notifications --------------------------------------------------------------------
     caps_lock_on: Optional[Callable[[], bool]] = None        # set by macos.run
     poll_focus: Optional[Callable[..., None]] = None
+    native_gui = False                  # NVDA's dialogs as real windows (set on macOS)
 
     MOUSE_UNITS = ("character", "word", "line", "paragraph")
 

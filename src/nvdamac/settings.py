@@ -152,6 +152,14 @@ class Edit(Control):
         return text[-1]
 
 
+class Text(Control):
+    """A read-only text field (the Speech panel's Synthesizer)."""
+    kind = "edit"
+
+    def value_text(self) -> str:
+        return " ".join(p for p in (_("read only"), str(self.get() or "")) if p)
+
+
 class Button(Control):
     kind = "button"
 
@@ -412,9 +420,11 @@ def panels(reader: Any) -> list[Panel]:
         rate = Slider(pgettext("synth setting", "&Rate"),
                       lambda: int(round((conf["speech"].get("rate") if conf["speech"].get("rate") is not None else 0.5) * 100)),
                       lambda v: reader.set_speech_setting("rate", v), 0, 100, 5)
+        # NVDA's Speech panel: the synthesizer's name, read only, and Change... (Select Synthesizer).
         controls = [
-            Combo("Synthesizer", lambda: conf["speech"]["synth"], lambda v: reader.set_speech_setting("synth", v),
-                  list(synths.SYNTHS), lambda v: synths.NAMES[v]),
+            Text("Synthesizer", lambda: synths.NAMES.get(conf["speech"]["synth"], conf["speech"]["synth"]),
+                 lambda v: None),
+            Button("C&hange...", lambda: reader.open_synthesizer_dialog()),
             Combo(pgettext("synth setting", "&Voice"), lambda: conf["speech"].get("voice"),
                   lambda v: reader.set_speech_setting("voice", v), voices, voice_name),
             rate,

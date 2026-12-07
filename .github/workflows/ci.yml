@@ -1,7 +1,5 @@
 name: CI
 
-# Unit tests run on Linux (macOS minutes cost ten times as much on a private repository). The macOS
-# checks run when started by hand; the installer build runs the real app's checks too.
 on:
   push:
   pull_request:
@@ -28,7 +26,6 @@ jobs:
         run: python -m pytest -q
 
   macos:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -73,13 +70,9 @@ jobs:
           cat run.log
           grep -q "NVDA for Mac is running\|waiting for the" run.log
           ! grep -q "Traceback\|could not start" run.log
-      - name: What NVDA sees in System Settings (diagnostic)
-        continue-on-error: true
-        timeout-minutes: 6
-        run: |
-          echo "keyboard navigation: $(defaults read -g AppleKeyboardUIMode 2>/dev/null || echo unset)"
-          python tools/ax_probe.py 2>&1 | grep -v "^ *AX.*-> ''$" | head -300
-          defaults delete -g AppleKeyboardUIMode || true
+      - name: The real NVDA in System Settings and in its own dialogs (keys pressed, speech checked)
+        timeout-minutes: 8
+        run: python tools/e2e.py
       - name: Switching synthesizers in the Settings dialog keeps NVDA alive and speaking
         run: |
           NVDAMAC_CONFIG_DIR="$(mktemp -d)" python -m nvdamac --test-synths 2>&1 | tee synths.log
