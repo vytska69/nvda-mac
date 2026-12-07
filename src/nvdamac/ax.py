@@ -86,6 +86,19 @@ class Element:
         err, names = AS.AXUIElementCopyActionNames(self.ref, None)
         return list(names) if err == 0 and names else []
 
+    def action_description(self, action: str) -> str:
+        """The spoken name of an action; apps' custom actions (SwiftUI .accessibilityAction, Cocoa
+        accessibilityCustomActions) come as "Name:Archive\nTarget:...", the part VoiceOver reads."""
+        try:
+            err, text = AS.AXUIElementCopyActionDescription(self.ref, action, None)
+        except Exception:
+            err, text = 1, None
+        if err == 0 and text:
+            return str(text)
+        if action.startswith("Name:"):
+            return action[5:].split("\n")[0]
+        return action
+
     def perform(self, action: str = "AXPress") -> bool:
         return AS.AXUIElementPerformAction(self.ref, action) == 0
 

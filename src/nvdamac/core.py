@@ -95,6 +95,7 @@ GLOBAL_GESTURES = {
     "nvda+command+shift+downArrow": "decrease_synth_setting",
     "nvda+b": "speak_foreground",
     "nvda+f1": "navigator_dev_info",
+    "nvda+command+space": "actions_menu",
 }
 
 REVIEW_MODES = ("object", "document", "screen")
@@ -551,6 +552,20 @@ class ScreenReader:
         for line in lines:
             log.info("%s", line)
         self.show_document(lines)
+
+    def cmd_actions_menu(self):
+        """NVDA+Command+Space (VoiceOver's VO+Command+Space): the actions of the navigator object,
+        apps' own custom actions included (Swift and SwiftUI apps' Archive, Reply, Delete...)."""
+        element = self.navigator
+        if element is None or not hasattr(element, "actions"):
+            return
+        names = [a for a in element.actions() if a not in ("AXScrollToVisible",)]
+        describe = getattr(element, "action_description", lambda a: a)
+        items = [(describe(a), lambda a=a: element.perform(a)) for a in names]
+        self.modal = Chooser(self.say, _("Actions"), items)
+        if self.modal.closed:
+            self.modal = None
+            self.say(_("No actions"))
 
     def cmd_restart(self):
         import os

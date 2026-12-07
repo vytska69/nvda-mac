@@ -47,7 +47,8 @@ Options (saved in `~/Library/Application Support/nvda-mac/nvda.json`):
 
 NVDA is **Caps Lock** (held, as in VoiceOver and NVDA's laptop layout; twice quickly toggles caps
 lock) or **Control+Option**. Caps Lock is remapped to F18 with macOS's `hidutil` only while NVDA for
-Mac runs, and put back when it stops. So Caps Lock+D is the Dock and Caps Lock+Shift+D the desktop.
+Mac runs, and put back when it stops. F18 is not a key you need on your keyboard: it is only the
+name macOS gives Caps Lock inside, so NVDA can tell when Caps Lock is held. So Caps Lock+D is the Dock and Caps Lock+Shift+D the desktop.
 
 The NVDA key is **Control+Option**. Browse mode needs no NVDA key: it is the arrows, as on Windows.
 
@@ -132,6 +133,7 @@ top (say all), as NVDA does.
 | NVDA+Command+Shift+Left / Right, Up / Down | synth settings ring: setting, then change it (rate, voice) |
 | NVDA+5 / 6 / 7 | dynamic content changes, caret moves review cursor, focus moves navigator object: on / off |
 | NVDA+Escape | screen curtain: the screen black, for privacy |
+| NVDA+Command+Space | actions of the object, apps' own custom actions included (VoiceOver's VO+Command+Space) |
 | NVDA+F1 | developer info for the navigator object (in the log and as a document) |
 | NVDA+Q | quit |
 
@@ -152,7 +154,10 @@ every control.)
 
 ### Apps that show nothing to screen readers
 
-Most Mac apps expose their controls; Chromium and Electron apps are told to. A window that exposes
+Apps in any language (Swift, SwiftUI, Objective-C, Catalyst, Qt, Java, Electron, Flutter) reach
+screen readers through the same macOS accessibility API VoiceOver reads, and NVDA for Mac reads that
+API too, custom actions included; Chromium and Electron apps are told to expose everything, as
+VoiceOver does. A window that exposes
 nothing (games, apps that draw everything themselves) is announced and read with OCR: arrows read
 it, Enter clicks the word under the cursor, as NVDA's OCR result. Unlabeled buttons are read from the
 text in their picture. Terminals read new output as it arrives. A frozen app cannot freeze speech:

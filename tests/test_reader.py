@@ -883,3 +883,17 @@ def test_more_nvda_global_commands():
     assert speech.spoken[-1] == "report dynamic content changes off"
     r.announce("hidden")
     assert speech.spoken[-1] != "hidden"
+
+
+def test_actions_menu_with_custom_actions():
+    r, speech = reader()
+    done = []
+    mail = Fake("AXCell", [text("Invoice from Ann")])
+    mail.actions = lambda: ["AXPress", "Name:Archive\nTarget:0x0\nSelector:(null)"]
+    mail.action_description = lambda a: "press" if a == "AXPress" else a[5:].split("\n")[0]
+    mail.perform = lambda a="AXPress": done.append(a)
+    r.focus_changed(mail)
+    r.handle_key("nvda+command+space")
+    assert speech.spoken[-1] == "Actions press 1 of 2"
+    r.handle_key("downArrow"); r.handle_key("enter")
+    assert done and done[0].startswith("Name:Archive")
