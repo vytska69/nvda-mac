@@ -78,7 +78,7 @@ def main():
         step(f"tab {i + 1}", "tab")
     step("shift+tab", "tab", shift=True)
     # To the sidebar: Shift+Tab until NVDA says a sidebar row or the sidebar.
-    for i in range(6):
+    for i in range(25):
         mark = lines_count()
         post("tab", shift=True)
         time.sleep(1.2)
@@ -95,6 +95,9 @@ def main():
 
     print("== NVDA Settings (NVDA+Control+V)", flush=True)
     step("NVDA+Control+V", "v", "NVDA Settings: Speech", wait=2.5, nvda=True, control=True)
+    from AppKit import NSWorkspace
+    print("     front app:", NSWorkspace.sharedWorkspace().frontmostApplication().bundleIdentifier(),
+          NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier(), "nvda pid", nvda.pid, flush=True)
     step("down: next category", "down", "Braille 3 of 16")
     step("up: back", "up", "Speech 2 of 16")
     step("tab: Synthesizer", "tab", "Synthesizer")

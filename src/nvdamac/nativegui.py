@@ -416,8 +416,7 @@ class Dialog:
         _state["windows"].append(self)
         _install_monitor()
         self.window.center()
-        self.window.makeKeyAndOrderFront_(None)
-        AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+        bring_to_front(self.window)
         first = self.table if self.table is not None else self._first_control()
         if first is not None:
             self.window.makeFirstResponder_(first)
@@ -430,6 +429,24 @@ class Dialog:
             if id(sub) in self.views and sub.canBecomeKeyView():
                 return sub
         return None
+
+
+def bring_to_front(window=None) -> None:
+    """NVDA (no Dock icon) comes to the front with its window, taking the keyboard. macOS 14 and later
+    want NSApp.activate; older ones activateIgnoringOtherApps."""
+    app = AppKit.NSApplication.sharedApplication()
+    if window is not None:
+        window.makeKeyAndOrderFront_(None)
+        window.orderFrontRegardless()
+    try:
+        app.activate()
+    except AttributeError:
+        pass
+    app.activateIgnoringOtherApps_(True)
+    AppKit.NSRunningApplication.currentApplication().activateWithOptions_(
+        AppKit.NSApplicationActivateIgnoringOtherApps | AppKit.NSApplicationActivateAllWindows)
+    if window is not None:
+        window.makeKeyWindow()
 
 
 def _key_window_dialog() -> Optional[Dialog]:
@@ -471,8 +488,7 @@ def open_settings(reader: Any, category: int = 0) -> Dialog:
     for dialog in _state["windows"]:
         if getattr(dialog, "kind", "") == "settings":
             dialog.change_category(category - dialog.cat)
-            dialog.window.makeKeyAndOrderFront_(None)
-            AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+            bring_to_front(dialog.window)
             return dialog
     # NVDA's title: "NVDA Settings: Speech (normal configuration)" (MultiCategorySettingsDialog).
     dialog = Dialog(_("NVDA Settings"), panels(reader), category,
@@ -567,7 +583,13 @@ def open_menu(reader: Any, tree: list) -> None:
     root = build(tree)
     target.root = root
     target.previous = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
-    AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+    bring_to_front()
     _say(f"NVDA {_('menu')}")
     target.performSelector_withObject_afterDelay_inModes_("highlightFirst:", None, 0.2, [AppKit.NSRunLoopCommonModes])
-    root.popUpMenuPositioningItem_atLocation_inView_(None, AppKit.NSEvent.mouseLocation(), None)
+    # Beside the mouse pointer, not under it: an item under the pointer would be highlighted.
+    point = AppKit.NSEvent.mouseLocation()
+    size = root.size()
+    screen = AppKit.NSScreen.mainScreen().frame()
+    x = point.x + 12 if point.x + 12 + size.width < screen.size.width else point.x - size.width - 12
+    y = point.y - 12 if point.y - 12 - size.height > 0 else point.y + size.height + 12
+    root.popUpMenuPositioningItem_atLocation_inView_(None, (x, y), None)

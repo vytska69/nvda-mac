@@ -281,6 +281,9 @@ def run(reader, use_keyboard=True):
     """Starts watching apps (and the keyboard) and runs until the quit command."""
     from .keyboard import CONTROL, COMMAND, OPTION, SHIFT, KeyboardTap
 
+    from AppKit import NSApplicationActivationPolicyAccessory
+    # No Dock icon, but NVDA's own dialogs can come to the front and take the keyboard.
+    AppKit_NSApp().setActivationPolicy_(NSApplicationActivationPolicyAccessory)
     apps = Apps.alloc().initWithReader_(reader)
     reader.on_quit = lambda: AppHelper.callLater(0.8, AppHelper.stopEventLoop)
     masks = {"control": CONTROL, "option": OPTION, "command": COMMAND, "shift": SHIFT}
