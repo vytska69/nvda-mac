@@ -1206,16 +1206,22 @@ class ScreenReader(MoreCommands):
                 return
 
     def _pane_target(self, pane: Any) -> Any:
-        queue, seen, buttons = [pane], 0, None
+        """Where F6 puts the focus in a part of a window: its list (a sidebar's), else its text, else
+        its first control."""
+        found: dict = {}
+        queue, seen = [pane], 0
         while queue and seen < 400:
             node = queue.pop(0)
             seen += 1
-            if node.role in self.PANE_TARGETS:
+            role = node.role
+            if role in ("AXOutline", "AXTable", "AXList", "AXWebArea", "AXBrowser"):
                 return node
-            if buttons is None and node.role in ("AXButton", "AXCheckBox", "AXPopUpButton"):
-                buttons = node
+            if role in ("AXTextArea", "AXTextField"):
+                found.setdefault("text", node)
+            elif role in ("AXButton", "AXCheckBox", "AXPopUpButton", "AXRadioButton", "AXSlider"):
+                found.setdefault("control", node)
             queue.extend(node.get("AXChildren") or [])
-        return buttons
+        return found.get("text") or found.get("control")
 
     def cmd_next_pane(self):
         self._move_pane(1)
