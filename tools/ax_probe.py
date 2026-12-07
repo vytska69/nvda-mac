@@ -66,7 +66,12 @@ def main():
     print("windows:", len(windows))
     from nvdamac import system
     from nvdamac.core import focused_descendant
+    from AppKit import NSWorkspace
+    print("front:", NSWorkspace.sharedWorkspace().frontmostApplication().bundleIdentifier())
+    import logging
+    logging.basicConfig(level=logging.DEBUG)
     print("=== NVDA turns keyboard navigation on; before:", system.keyboard_navigation_on())
+    print("front after:", NSWorkspace.sharedWorkspace().frontmostApplication().bundleIdentifier())
     time.sleep(1.5)
     for key in ("tab", "tab", "tab", "tab", "tab", "shift+tab", "shift+tab"):
         keyboard.post_key(key)

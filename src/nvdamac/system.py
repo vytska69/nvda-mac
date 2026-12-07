@@ -213,8 +213,14 @@ def refresh_frontmost() -> None:
         finder = NSRunningApplication.runningApplicationsWithBundleIdentifier_("com.apple.finder")
         if front is None or not finder or front.bundleIdentifier() == "com.apple.finder":
             return
+        log.info("keyboard navigation on; refreshing %s", front.bundleIdentifier())
         finder[0].activateWithOptions_(0)
-        time.sleep(0.4)
+        for _ in range(20):               # until Finder is really in front (up to 2 seconds)
+            time.sleep(0.1)
+            now = NSWorkspace.sharedWorkspace().frontmostApplication()
+            if now is not None and now.bundleIdentifier() == "com.apple.finder":
+                break
+        time.sleep(0.3)
         front.activateWithOptions_(0)
     except Exception:
         log.debug("refresh frontmost", exc_info=True)
