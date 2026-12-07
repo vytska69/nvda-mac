@@ -493,7 +493,8 @@ def run(reader, use_keyboard=True):
     if reader.conf.get("update", {}).get("autoCheck", True):
         AppHelper.callLater(15.0, lambda: reader.cmd_check_for_update(quiet=True))
     log.info("NVDA for Mac is running")
-    AppHelper.runConsoleEventLoop(installInterrupt=True)
+    # A real application event loop: NVDA's own windows get their keys and mouse clicks through it.
+    AppHelper.runEventLoop(installInterrupt=True)
     if caps is not None:
         caps.restore()
     del holder, mouse
