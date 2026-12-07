@@ -150,6 +150,14 @@ NVDA+Shift+Space turns single letter navigation off and on.
 | NVDA+5 / 6 / 7 | dynamic content changes, caret moves review cursor, focus moves navigator object: on / off |
 | NVDA+Escape | screen curtain: the screen black, for privacy |
 | NVDA+Command+Space | actions of the object, apps' own custom actions included (VoiceOver's VO+Command+Space) |
+| NVDA+Command+Z | Python console (spoken): type, Enter runs; focus, nav, reader are there |
+| NVDA+Shift+F1 | the app's name for app modules, and the add-on app modules loaded |
+| NVDA+Shift+Delete | location and size of the navigator object |
+| NVDA+Shift+R | revert to the saved configuration |
+| NVDA+Shift+U | progress bars: off, speak, beep, speak and beep |
+| NVDA+Shift+F | CLDR characters (emoji names) on / off |
+| NVDA+Shift+J | delayed character descriptions on / off |
+| NVDA+Shift+G | mouse audio coordinates on / off |
 | NVDA+F1 | developer info for the navigator object (in the log and as a document) |
 | NVDA+Q | quit |
 
@@ -193,7 +201,13 @@ NVDA's default) or **NV Speech Player**, NV Access's Klatt formant synthesiser
 the phonemes, so it needs eSpeak NG too; its C++ engine is built when the app is made, or on first use
 (needs the Xcode command line tools).
 
-### Speech dictionaries
+### Speech dictionaries and symbols
+
+NVDA+N › Speech dictionaries and Punctuation/symbol pronunciation edit them from inside NVDA
+(spoken: Up/Down, Enter to add or change, Delete, Left/Right for a symbol's level); NVDA+N ›
+Document formatting chooses what is reported (headings, links, lists, tables, landmarks, graphics,
+font, colours, spelling errors).
+
 
 NVDA's format and file: `~/Library/Application Support/nvda-mac/speechDicts/default.dic`, one entry
 per line, `pattern<TAB>replacement<TAB>case sensitive (0/1)<TAB>type` (0 anywhere, 1 regular

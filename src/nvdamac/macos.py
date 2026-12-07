@@ -175,6 +175,14 @@ class Mouse:
         self.monitor = NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(NSEventMaskMouseMoved, self._moved)
 
     def _moved(self, event):
+        if self.reader.conf["mouse"].get("audioCoordinatesOnMouseMove"):
+            # NVDA's mouse audio coordinates: pitch for height, left/right balance for across.
+            from .addonapi import beep
+            point = self.NSEvent.mouseLocation()
+            frame = self.NSScreen.screens()[0].frame()
+            across = max(0.0, min(1.0, point.x / max(frame.size.width, 1)))
+            up = max(0.0, min(1.0, point.y / max(frame.size.height, 1)))
+            beep(220 * 2 ** (up * 3), 30, int(100 * (1 - across)), int(100 * across))
         if not self.pending and self.reader.conf["mouse"]["enableMouseTracking"]:
             self.pending = True
             AppHelper.callLater(0.15, self._read)          # wait for the pointer to rest a moment

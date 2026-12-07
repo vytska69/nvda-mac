@@ -98,6 +98,13 @@ GLOBAL_GESTURES = {
     "nvda+command+space": "actions_menu",
     "nvda+shift+space": "toggle_single_letter_nav",
     "nvda+shift+f": "toggle_cldr",
+    "nvda+command+z": "python_console",
+    "nvda+shift+f1": "report_app_module_info",
+    "nvda+shift+delete": "report_location",
+    "nvda+shift+r": "revert_configuration",
+    "nvda+shift+u": "cycle_progress_bar_output",
+    "nvda+shift+j": "toggle_delayed_descriptions",
+    "nvda+shift+g": "toggle_mouse_audio_coordinates",
 }
 
 REVIEW_MODES = ("object", "document", "screen")
@@ -586,6 +593,104 @@ class ScreenReader:
             self.modal = None
             self.say(_("No actions"))
 
+    def cmd_python_console(self):
+        """NVDA+Command+Z: NVDA's Python console, spoken."""
+        from .modes import PythonConsole
+        import sys
+        namespace = {"reader": self, "focus": self.focus, "nav": self.navigator, "speech": self.speech,
+                     "conf": self.conf, "buffer": self.buffer}
+        for name in ("api", "ui", "controlTypes", "tones", "speech_api"):
+            if name in sys.modules:
+                namespace[name] = sys.modules[name]
+        self.modal = PythonConsole(self.say, self.speech.speak_character, namespace)
+
+    def cmd_report_app_module_info(self):
+        """NVDA+Shift+F1: the app's executable name (what an app module is named after) and the add-on
+        app modules loaded for it."""
+        loaded = [type(p).__module__.split("_")[-1] for app, p in self.plugins if app == self.app_name]
+        self.say(join((self.app_name or "", ", ".join(loaded))))
+
+    def cmd_report_location(self):
+        frame = self.element_frame(self.navigator) if (self.element_frame and self.navigator is not None) else None
+        if not frame:
+            self.say(_("No location information"))
+            return
+        x, y, w, h = (int(v) for v in frame)
+        self.say(f"{w} × {h}, {x}, {y}")
+
+    def cmd_revert_configuration(self):
+        from . import config
+        fresh = config.load()
+        self.base_conf.clear()
+        self.base_conf.update(fresh)
+        if self.profile:
+            self.conf = config.apply_profile(self.base_conf, self.profile)
+        self.speech.symbol_level = self.conf["speech"]["symbolLevel"]
+        self._sync_formatting()
+        self.say(_("Configuration applied"))
+
+    def cmd_open_config_directory(self):
+        import subprocess
+        from . import config
+        folder = config.path().parent
+        folder.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["open", str(folder)], check=False)
+
+    def _delayed_description(self, char: str) -> None:
+        """NVDA's delayed character descriptions: after a moment on a character, its description."""
+        if not self.conf["speech"].get("delayedCharacterDescriptions") or not char.strip() or not self.call_later:
+            return
+        caret = self.buffer.caret if self.buffer is not None else None
+
+        def speak():
+            if self.buffer is not None and self.buffer.caret == caret:
+                description = symbols.description(char)
+                if description:
+                    self.speech.speak(description, interrupt=False, raw=True)
+        self.call_later(1.0, speak)
+
+    def cmd_toggle_delayed_descriptions(self):
+        value = not self.conf["speech"].get("delayedCharacterDescriptions", False)
+        self.conf["speech"]["delayedCharacterDescriptions"] = value
+        self.say(_("delayed character descriptions on") if value else _("delayed character descriptions off"))
+
+    def cmd_toggle_mouse_audio_coordinates(self):
+        value = not self.conf["mouse"].get("audioCoordinatesOnMouseMove", False)
+        self.conf["mouse"]["audioCoordinatesOnMouseMove"] = value
+        self.say(_("Mouse audio coordinates on") if value else _("Mouse audio coordinates off"))
+
+    PROGRESS_OUTPUTS = ("off", "speak", "beep", "both")
+
+    def cmd_cycle_progress_bar_output(self):
+        current = self.conf["presentation"].get("progressBarOutput", "beep")
+        new = self.PROGRESS_OUTPUTS[(self.PROGRESS_OUTPUTS.index(current) + 1) % 4] if current in self.PROGRESS_OUTPUTS else "beep"
+        self.conf["presentation"]["progressBarOutput"] = new
+        self.say({"off": _("off"), "speak": _("Speak"), "beep": _("Beep"), "both": _("Speak and beep")}[new])
+
+    _last_progress: dict = {}
+
+    def progress_changed(self, element: Any) -> bool:
+        """A progress bar moved: beeps rising with it, and/or every 10 percent spoken, as NVDA."""
+        mode = self.conf["presentation"].get("progressBarOutput", "beep")
+        if element.role not in ("AXProgressIndicator", "AXLevelIndicator") or mode == "off":
+            return False
+        value, maximum = element.get("AXValue"), element.get("AXMaxValue") or 100
+        minimum = element.get("AXMinValue") or 0
+        try:
+            percent = 100.0 * (float(value) - float(minimum)) / max(float(maximum) - float(minimum), 1e-9)
+        except (TypeError, ValueError):
+            return False
+        last = self._last_progress.get(element)
+        if last is not None and int(last) == int(percent):
+            return True
+        self._last_progress = {element: percent}
+        if mode in ("beep", "both"):
+            from .addonapi import beep
+            beep(110 * 2 ** (percent / 25.0), 40)
+        if mode in ("speak", "both") and (last is None or int(percent) // 10 != int(last) // 10):
+            self.speech.speak(f"{int(percent)}%", interrupt=False)
+        return True
+
     def cmd_restart(self):
         import os
         import sys
@@ -746,6 +851,11 @@ class ScreenReader:
     TERMINALS = ("terminal", "iterm2", "alacritty", "kitty", "warp", "wezterm-gui", "hyper", "tabby", "ghostty")
 
     def _default_value_change(self, element: Any) -> None:
+        if element.role in ("AXProgressIndicator", "AXLevelIndicator"):
+            window = self.focus.get("AXWindow") if self.focus is not None else None
+            if window is None or element.get("AXWindow") == window:
+                self.progress_changed(element)
+                return
         if self.focus is not None and element == self.focus and element.role in TEXT_ROLES:
             self._read_new_output(element)
             return
@@ -1004,6 +1114,7 @@ class ScreenReader:
         for c in containers:
             self.say(c, interrupt=False)
         self.speech.speak_character(char if char != "\n" else "", interrupt=not containers)
+        self._delayed_description(char)
         if char in ("", "\n"):
             self.say(_("blank"), interrupt=not containers)
         self._sync_focus_navigator()
@@ -1412,6 +1523,9 @@ class ScreenReader:
             Action(pgettext("addonStore", "Installed add-ons"), self._open_installed),
             Action(_("Add-on Store"), self._open_store),
             Action(_label("&Save configuration"), lambda: (self.save_settings(), self.say(_("Configuration saved")))),
+            Action(_label("&Revert to saved configuration"), self.cmd_revert_configuration),
+            Action(_label("Python Console"), self.cmd_python_console),
+            Action("~/Library/Application Support/nvda-mac", self.cmd_open_config_directory),
             Action(_("Restart NVDA"), self.cmd_restart),
             Action(_label("E&xit"), self.cmd_quit),
         ]

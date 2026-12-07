@@ -984,3 +984,29 @@ def test_dictionary_and_symbol_editors(tmp_path, monkeypatch):
     assert "strudel" in (tmp_path / "symbols-en.dic").read_text()
     r.handle_key("escape")
     symbols.processor.cache_clear()
+
+
+def test_python_console_progress_bars_and_revert(tmp_path, monkeypatch):
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    r, speech = reader()
+    r.focus_changed(Fake("AXButton", AXTitle="OK"))
+    r.handle_key("nvda+command+z")
+    assert speech.spoken[-1] == "NVDA Python Console"
+    for c in "focus.get('AXTitle')":
+        r.handle_key(c, c)
+    r.handle_key("enter")
+    assert "OK" in speech.spoken[-1] and r.modal.last_output == "'OK'"
+    r.handle_key("upArrow")
+    assert "focus" in speech.spoken[-1]
+    r.handle_key("escape")
+    bar = Fake("AXProgressIndicator", AXValue=0, AXMaxValue=100)
+    r.conf["presentation"]["progressBarOutput"] = "speak"
+    for v in (5, 12, 15, 31):
+        bar.attrs["AXValue"] = v
+        r.value_changed(bar)
+    assert [t for t in speech.spoken if t.endswith("percent")][-3:] == ["5 percent", "12 percent", "31 percent"]
+    r.handle_key("nvda+shift+u")
+    assert speech.spoken[-1] == "Beep"
+    r.conf["speech"]["symbolLevel"] = "all"
+    r.handle_key("nvda+shift+r")
+    assert speech.spoken[-1] == "Configuration applied" and r.conf["speech"]["symbolLevel"] == "some"

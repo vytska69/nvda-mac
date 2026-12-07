@@ -410,3 +410,54 @@ def _type_into(modal, gesture: str, char: str) -> bool:
         prompt.text += char
         modal.speak_char(char)
     return True
+
+
+class PythonConsole(Modal):
+    """NVDA's Python console, spoken: type a line, Enter runs it (focus, nav, reader, speech and the
+    add-on modules are there), the output is read; Up/Down recall earlier lines, Escape closes.
+    Command+L re-reads the last output."""
+
+    def __init__(self, say, speak_char: Callable[[str], None], namespace: dict):
+        super().__init__(say)
+        import code
+        self.speak_char = speak_char
+        self.console = code.InteractiveConsole(namespace)
+        self.line, self.history, self.back = "", [], 0
+        self.last_output = ""
+        self.more = False
+        say(_("NVDA Python Console"))
+
+    def run(self, line: str) -> str:
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            self.more = self.console.push(line)
+        return out.getvalue().strip()
+
+    def handle(self, gesture: str, char: str) -> bool:
+        if gesture == "escape":
+            self.closed = True
+        elif gesture == "enter":
+            line, self.line = self.line, ""
+            if line.strip():
+                self.history.append(line)
+            self.back = 0
+            self.last_output = self.run(line)
+            self.say(self.last_output or ("..." if self.more else ">>>"))
+        elif gesture in ("upArrow", "downArrow") and self.history:
+            self.back = max(1, min(len(self.history), self.back + (1 if gesture == "upArrow" else -1)))
+            self.line = self.history[-self.back]
+            self.say(self.line)
+        elif gesture == "command+l":
+            self.say(self.last_output or ">>>")
+        elif gesture in ("backspace", "delete"):
+            if self.line:
+                self.speak_char(self.line[-1])
+                self.line = self.line[:-1]
+        elif gesture == "tab":
+            self.line += "    "
+        elif len(char) == 1 and char.isprintable():
+            self.line += char
+            self.speak_char(char)
+        return True
