@@ -91,6 +91,28 @@ def desktop_icons(area: Any) -> list:
     return icons
 
 
+STRUCTURE_ROLES = ("AXGroup", "AXUnknown", "AXScrollArea", "AXLayoutArea", "AXSplitGroup", "AXWindow",
+                   "AXSplitter", "AXGrowArea", "AXLayoutItem", "")
+
+
+def meaningful_count(window: Any, limit: int = 3, nodes: int = 300) -> int:
+    """How many controls or texts a window shows to screen readers (stops at limit); 0 for a window
+    that is a picture to them. Title bar buttons do not count."""
+    count, seen = 0, 0
+    stack = [c for c in (window.get("AXChildren") or []) if c.subrole not in
+             ("AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton")
+             and c.role != "AXToolbar"] if window is not None else []
+    while stack and count < limit and seen < nodes:
+        node = stack.pop()
+        seen += 1
+        if node.role not in STRUCTURE_ROLES:
+            count += 1
+        elif node.get("AXTitle") or node.get("AXDescription") or node.get("AXValue"):
+            count += 1
+        stack.extend(node.get("AXChildren") or [])
+    return count
+
+
 def notification_lines(center: Any) -> list[str]:
     """The text of each notification on screen (banners, or Notification Center's list)."""
     from .review import screen_text
@@ -144,3 +166,24 @@ class MacSystem:
 
     def control_center(self):
         return self.app("com.apple.controlcenter")
+
+
+# Mouse ------------------------------------------------------------------------------------------
+def mouse_position() -> tuple[float, float]:
+    import Quartz as Q
+    point = Q.CGEventGetLocation(Q.CGEventCreate(None))
+    return point.x, point.y
+
+
+def mouse_move(x: float, y: float) -> None:
+    import Quartz as Q
+    Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateMouseEvent(None, Q.kCGEventMouseMoved, (x, y), Q.kCGMouseButtonLeft))
+
+
+def mouse_click(x: float, y: float, right: bool = False) -> None:
+    import Quartz as Q
+    button = Q.kCGMouseButtonRight if right else Q.kCGMouseButtonLeft
+    down, up = ((Q.kCGEventRightMouseDown, Q.kCGEventRightMouseUp) if right
+                else (Q.kCGEventLeftMouseDown, Q.kCGEventLeftMouseUp))
+    for kind in (down, up):
+        Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateMouseEvent(None, kind, (x, y), button))

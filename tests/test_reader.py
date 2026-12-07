@@ -809,3 +809,34 @@ def test_desktop_like_voiceover():
     r.handle_key("nvda+shift+d")
     assert activated == ["com.apple.finder"] and speech.spoken[-1] == "Desktop Report dot pdf 1 of 2"
     assert group.attrs.get("AXFocused") is True
+
+
+def test_terminal_output_inaccessible_windows_and_ocr_clicks():
+    import time as _t
+    r, speech = reader()
+    r.app_name = "terminal"
+    term = Fake("AXTextArea", AXValue="$ ", AXEditable=True)
+    r.focus_changed(term)
+    r.value_changed(term)
+    term.attrs["AXValue"] = "$ ls"
+    r._last_key_time = _t.monotonic()
+    count = len(speech.spoken)
+    r.value_changed(term)
+    assert len(speech.spoken) == count               # the typed echo is not read twice
+    term.attrs["AXValue"] = "$ ls\nfile1  file2\n$ "
+    r._last_key_time = 0.0
+    r.value_changed(term)
+    assert speech.spoken[-1] == "file1 file2 $"
+    # A window that shows nothing to screen readers is read with OCR, and Enter clicks the text.
+    from nvdamac.ocr import OcrLine
+    clicks = []
+    r.mouse_click = lambda x, y, right=False: clicks.append((x, y))
+    r.ocr_recognize = lambda element: [OcrLine("Start game", lambda s, n: (100 + s, 50)), OcrLine("Quit")]
+    r.app_name = "somegame"
+    r.check_accessible(Fake("AXWindow", [Fake("AXGroup")]))
+    assert any("shows nothing to screen readers" in t for t in speech.spoken[-3:]) and r.virtual_document
+    r.handle_key("rightArrow"); r.handle_key("rightArrow"); r.handle_key("rightArrow")
+    r.handle_key("rightArrow"); r.handle_key("rightArrow"); r.handle_key("rightArrow")
+    r.handle_key("enter")
+    assert clicks == [(106, 50)] and not r.virtual_document
+    r.check_accessible(Fake("AXWindow", [Fake("AXButton", AXTitle="OK")]))     # warned once per app only

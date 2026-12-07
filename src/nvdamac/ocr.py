@@ -25,8 +25,18 @@ def element_frame(element: Any) -> Optional[tuple[float, float, float, float]]:
     return point.x, point.y, extent.width, extent.height
 
 
+class OcrLine(str):
+    """A recognised line; locate(start, length) gives the screen point of a part of it, so the
+    result can be clicked as in NVDA (Enter on a word clicks it)."""
+
+    def __new__(cls, text: str, locate=None):
+        obj = super().__new__(cls, text)
+        obj.locate = locate
+        return obj
+
+
 def recognize(frame: tuple[float, float, float, float], languages: Optional[list[str]] = None) -> list[str]:
-    """Lines of text recognised on screen in the rectangle, top to bottom."""
+    """Lines of text recognised on screen in the rectangle, top to bottom (OcrLine, clickable)."""
     import Quartz as Q
     import Vision
 
@@ -50,6 +60,22 @@ def recognize(frame: tuple[float, float, float, float], languages: Optional[list
         candidates = obs.topCandidates_(1)
         if candidates:
             box = obs.boundingBox()             # normalised, origin at the bottom left
-            found.append((-(box.origin.y + box.size.height), box.origin.x, str(candidates[0].string())))
-    found.sort()
-    return [text for _top, _left, text in found]
+            found.append((-(box.origin.y + box.size.height), box.origin.x, str(candidates[0].string()),
+                          candidates[0], box))
+    found.sort(key=lambda f: (f[0], f[1]))
+
+    def locator(candidate, line_box):
+        def locate(start: int, length: int):
+            box = line_box
+            try:
+                result = candidate.boundingBoxForRange_error_((start, max(length, 1)), None)
+                rect = result[0] if isinstance(result, tuple) else result
+                if rect is not None:
+                    box = rect.boundingBox()
+            except Exception:
+                pass
+            cx = x + (box.origin.x + box.size.width / 2) * w
+            cy = y + (1 - (box.origin.y + box.size.height / 2)) * h
+            return cx, cy
+        return locate
+    return [OcrLine(text, locator(candidate, box)) for _top, _left, text, candidate, box in found]

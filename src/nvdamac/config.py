@@ -35,7 +35,10 @@ DEFAULTS = {
     },
     "mouse": {"enableMouseTracking": True},
     "braille": {"enabled": True, "translationTable": "auto", "inputTable": "auto"},   # a liblouis table, as NVDA
-    "presentation": {"reportObjectDescriptions": True, "reportObjectPositionInformation": True},
+    "presentation": {"reportObjectDescriptions": True, "reportObjectPositionInformation": True,
+                     "reportDynamicContentChanges": True},
+    "ocr": {"labelUnlabeledControls": True,       # read an unlabeled button's picture text, as VoiceOver
+            "autoRecognizeInaccessible": True},   # read windows that expose nothing with OCR
 }
 
 

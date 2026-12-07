@@ -388,6 +388,9 @@ class ScreenReader:
             self.buffer, self.focus_mode = None, False
             self.say(object_speech(element))
             self._remember_selection(element)
+            self._label_unlabeled(element)
+            if element.role in ("AXWindow", "AXUnknown", "AXApplication"):
+                self.check_accessible(element if element.role == "AXWindow" else element.get("AXWindow"))
             return
         if self.buffer is None or not self.buffer.root == web:
             self.buffer = self._make_buffer(web)
@@ -434,11 +437,78 @@ class ScreenReader:
             return
         self._run_event("valueChange", element, lambda: self._default_value_change(element))
 
+    TERMINALS = ("terminal", "iterm2", "alacritty", "kitty", "warp", "wezterm-gui", "hyper", "tabby", "ghostty")
+
     def _default_value_change(self, element: Any) -> None:
+        if self.focus is not None and element == self.focus and element.role in TEXT_ROLES:
+            self._read_new_output(element)
+            return
         if self.focus is not None and element == self.focus and element.role not in TEXT_ROLES:
             value = element.get("AXValueDescription") or element.get("AXValue")
             if value is not None:
                 self.say(str(value))
+
+    def _read_new_output(self, element: Any) -> None:
+        """New text in a terminal (or another read-only text area) is read as it arrives, as NVDA
+        reads console output; typing echo covers what the user types."""
+        if not self.conf["presentation"].get("reportDynamicContentChanges", True):
+            return
+        editable = element.get("AXEditable")
+        if self.app_name not in self.TERMINALS and editable is not False:
+            return
+        text = element.get("AXValue")
+        if not isinstance(text, str):
+            return
+        old = getattr(self, "_output_seen", {}).get(element)
+        self._output_seen = {element: text}
+        if old is None or text == old:
+            return
+        common = 0
+        limit = min(len(old), len(text))
+        while common < limit and old[common] == text[common]:
+            common += 1
+        new = text[common:]
+        if time.monotonic() - self._last_key_time < 0.3 and len(new) <= 3:
+            return                                   # the echo of a key just typed, already spoken
+        new = new.strip()
+        if new and len(new) < 5000:
+            self.speech.speak(new, interrupt=False)
+
+    def _label_unlabeled(self, element: Any) -> None:
+        """A control with no name: its picture is recognised and the text read (as VoiceOver's screen
+        recognition does for unlabeled buttons)."""
+        if not self.conf.get("ocr", {}).get("labelUnlabeledControls", True) or self.ocr_element is None:
+            return
+        if element.role not in ("AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton",
+                                "AXImage", "AXMenuBarItem", "AXCell") or name_text(element):
+            return
+
+        def done(lines):
+            if isinstance(lines, list) and self.focus is not None and self.focus == element:
+                text = " ".join(l for l in lines if l.strip())
+                if text:
+                    self.speech.speak(text, interrupt=False)
+        work = lambda: self.ocr_element(element)  # noqa: E731
+        if self.run_async:
+            self.run_async(work, done)
+
+    _last_key_time = 0.0
+    ocr_element: Optional[Callable[[Any], list]] = None     # OCR of exactly the element; set by macos.run
+    _warned_inaccessible: set = set()
+
+    def check_accessible(self, window: Any) -> None:
+        """A window that exposes no controls or text (a game, a custom-drawn app): say so once per app
+        and read it with OCR, whose text can then be clicked with Enter."""
+        from .system import meaningful_count
+        if window is None or self.app_name in self._warned_inaccessible:
+            return
+        if meaningful_count(window) > 0:
+            return
+        self._warned_inaccessible = self._warned_inaccessible | {self.app_name}
+        self.speech.speak(_("This app shows nothing to screen readers. NVDA+R reads the screen."), interrupt=False)
+        if self.conf.get("ocr", {}).get("autoRecognizeInaccessible", True) and self.ocr_recognize is not None:
+            self.navigator = window
+            self.cmd_ocr()
 
     def selection_changed(self, element: Any) -> None:
         """The caret or selection moved in a text field: read it as NVDA would for the key."""
@@ -480,6 +550,7 @@ class ScreenReader:
     def handle_key(self, gesture: str, char: str = "") -> bool:
         """A key press; True when the screen reader used it (the app does not get it)."""
         self.last_key = gesture
+        self._last_key_time = time.monotonic()
         if gesture == "control":
             self.speech.cancel()
             return False
@@ -630,6 +701,9 @@ class ScreenReader:
     def browse_activate(self):
         line = self.buffer.current
         if line is None:
+            return
+        if self.virtual_document:
+            self._click_document_text()
             return
         element = line.element
         if is_focus_mode_element(element):
@@ -1007,9 +1081,30 @@ class ScreenReader:
             except Exception as e:
                 done(e)
 
+    mouse_click: Optional[Callable[..., None]] = None      # (x, y, right=False); set by macos.run
+    mouse_move: Optional[Callable[[float, float], None]] = None
+    mouse_position: Optional[Callable[[], tuple]] = None
+    document_lines: list = []
+
+    def _click_document_text(self, right: bool = False) -> None:
+        """Enter on recognised text clicks it on screen, as NVDA's OCR result does."""
+        index = self.buffer.index
+        line = self.document_lines[index] if index < len(self.document_lines) else None
+        locate = getattr(line, "locate", None)
+        if locate is None or self.mouse_click is None:
+            return
+        offset = self.buffer.caret - self.buffer.starts[index]
+        import re
+        word = next((m for m in re.finditer(r"\S+", str(line)) if m.start() <= offset < m.end() or m.start() > offset), None)
+        start, length = (word.start(), word.end() - word.start()) if word else (0, len(line))
+        x, y = locate(start, length)
+        self.buffer, self.virtual_document = None, False
+        self.mouse_click(x, y, right)
+
     def show_document(self, lines: list[str]) -> None:
         """A text document in browse mode (an OCR result): arrows read it, Escape leaves."""
         from .browsemode import Line, Segment
+        self.document_lines = list(lines)
         doc = [Line(text, [Segment(0, len(text), None)]) for text in lines] or [Line("", [Segment(0, 0, None, prefix=_("blank"))])]
         self.buffer = Buffer(None, doc)
         self.focus_mode, self.virtual_document = False, True

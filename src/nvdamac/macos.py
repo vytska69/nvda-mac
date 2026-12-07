@@ -94,6 +94,10 @@ class Apps(NSObject):
         focus = element.get("AXFocusedUIElement")
         if focus is not None:
             self.reader.focus_changed(focus)
+        elif announce:
+            window = element.get("AXFocusedWindow") or element.get("AXMainWindow")
+            if window is not None:
+                self.reader.check_accessible(window)
 
     @objc.python_method
     def _observe(self, pid, element):
@@ -221,6 +225,15 @@ def run(reader, use_keyboard=True):
         return ocr.recognize(frame)
     reader.ocr_recognize = recognize
 
+    def recognize_element(element):
+        frame = ocr.element_frame(element)
+        if frame is None or frame[2] * frame[3] < 16 or frame[2] * frame[3] > 250000:
+            return []
+        return ocr.recognize(frame)
+    reader.ocr_element = recognize_element
+    # A hung app must not hang speech: accessibility calls give up after 1.5 s.
+    AS.AXUIElementSetMessagingTimeout(AS.AXUIElementCreateSystemWide(), 1.5)
+
     def clipboard_text():
         from AppKit import NSPasteboard, NSPasteboardTypeString
         return NSPasteboard.generalPasteboard().stringForType_(NSPasteboardTypeString)
@@ -240,8 +253,9 @@ def run(reader, use_keyboard=True):
     reader.battery_status = battery_status
     reader.run_async = addonstore._thread_then_main
     reader.call_later = lambda delay, func: AppHelper.callLater(delay, func)
-    from .system import MacSystem
-    reader.system = MacSystem()
+    from . import system
+    reader.system = system.MacSystem()
+    reader.mouse_click, reader.mouse_move, reader.mouse_position = system.mouse_click, system.mouse_move, system.mouse_position
     apps.start()
     try:
         mouse = Mouse(reader)
