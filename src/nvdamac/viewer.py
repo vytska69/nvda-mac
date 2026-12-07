@@ -125,3 +125,28 @@ class Viewers:
                     self.braille.set_text(f"{cells}\n{text}")
         except Exception:
             log.exception("viewer")
+
+
+class ScreenCurtain:
+    """NVDA's screen curtain: every screen black, for privacy; the mouse and apps work as before."""
+
+    def __init__(self):
+        import AppKit
+        AppKit.NSApplication.sharedApplication()
+        self.windows = []
+        for screen in AppKit.NSScreen.screens():
+            w = AppKit.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
+                screen.frame(), AppKit.NSWindowStyleMaskBorderless, AppKit.NSBackingStoreBuffered, False)
+            w.setBackgroundColor_(AppKit.NSColor.blackColor())
+            w.setLevel_(AppKit.NSScreenSaverWindowLevel)
+            w.setIgnoresMouseEvents_(True)
+            w.setReleasedWhenClosed_(False)
+            w.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces |
+                                     AppKit.NSWindowCollectionBehaviorStationary)
+            w.orderFrontRegardless()
+            self.windows.append(w)
+
+    def close(self) -> None:
+        for w in self.windows:
+            w.close()
+        self.windows = []

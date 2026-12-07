@@ -840,3 +840,46 @@ def test_terminal_output_inaccessible_windows_and_ocr_clicks():
     r.handle_key("enter")
     assert clicks == [(106, 50)] and not r.virtual_document
     r.check_accessible(Fake("AXWindow", [Fake("AXButton", AXTitle="OK")]))     # warned once per app only
+
+
+def test_more_nvda_global_commands():
+    r, speech = reader()
+    r.handle_key("nvda+s")
+    assert speech.spoken[-1] == "Speech mode beeps" and r.speech_mode == "beeps"
+    r.handle_key("nvda+s"); r.handle_key("nvda+s")
+    assert r.speech_mode == "talk" and speech.spoken[-1] == "Speech mode talk"
+    r.focus_changed(Fake("AXButton", AXTitle="Send"))
+    clip = []
+    r.set_clipboard = clip.append
+    r.handle_key("nvda+x")
+    assert speech.spoken[-1] == "Send button"
+    r.handle_key("nvda+x")
+    assert clip == ["Send button"]
+    r.handle_key("nvda+f2")
+    assert not r.handle_key("nvda+t")                        # passed through to the app once
+    field = Fake("AXTextField", AXValue="hello world", AXSelectedText="world")
+    r.focus_changed(field)
+    r.handle_key("nvda+shift+s")
+    assert speech.spoken[-1] == "selected world"
+    r.handle_key("nvda+end")
+    assert speech.spoken[-1] == "d"
+    r.handle_key("nvda+home")
+    assert speech.spoken[-1] == "h"
+    r.handle_key("nvda+f9"); r.handle_key("nvda+l"); r.handle_key("nvda+f10")
+    assert clip[-1] == "hello w"
+    status = Fake("AXGroup", [Fake("AXStaticText", AXValue="3 items, 20 GB available")], subrole="AXApplicationStatus")
+    window = Fake("AXWindow", [Fake("AXGroup", [status])])
+    button = Fake("AXButton", AXTitle="OK", AXWindow=window)
+    r.focus_changed(button)
+    r.handle_key("nvda+shift+end")
+    assert speech.spoken[-1] == "3 items, 20 GB available"
+    link = Fake("AXLink", [text("Docs")], AXURL="https://example.org/docs")
+    r.focus_changed(link)
+    r.handle_key("nvda+shift+k")
+    assert speech.spoken[-1].startswith("https")
+    r.handle_key("nvda+command+shift+upArrow")
+    assert speech.spoken[-1] == "Rate 55"
+    r.handle_key("nvda+5")
+    assert speech.spoken[-1] == "report dynamic content changes off"
+    r.announce("hidden")
+    assert speech.spoken[-1] != "hidden"

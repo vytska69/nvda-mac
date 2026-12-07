@@ -231,6 +231,19 @@ def run(reader, use_keyboard=True):
             return []
         return ocr.recognize(frame)
     reader.ocr_element = recognize_element
+    reader.element_frame = ocr.element_frame
+
+    def set_clipboard(text):
+        from AppKit import NSPasteboard, NSPasteboardTypeString
+        board = NSPasteboard.generalPasteboard()
+        board.clearContents()
+        board.setString_forType_(text, NSPasteboardTypeString)
+    reader.set_clipboard = set_clipboard
+
+    def element_at(x, y):
+        err, ref = AS.AXUIElementCopyElementAtPosition(AS.AXUIElementCreateSystemWide(), x, y, None)
+        return Element(ref) if err == 0 and ref is not None else None
+    reader.element_at = element_at
     # A hung app must not hang speech: accessibility calls give up after 1.5 s.
     AS.AXUIElementSetMessagingTimeout(AS.AXUIElementCreateSystemWide(), 1.5)
 

@@ -45,6 +45,10 @@ Options (saved in `~/Library/Application Support/nvda-mac/nvda.json`):
 
 ## Keys
 
+NVDA is **Caps Lock** (held, as in VoiceOver and NVDA's laptop layout; twice quickly toggles caps
+lock) or **Control+Option**. Caps Lock is remapped to F18 with macOS's `hidutil` only while NVDA for
+Mac runs, and put back when it stops. So Caps Lock+D is the Dock and Caps Lock+Shift+D the desktop.
+
 The NVDA key is **Control+Option**. Browse mode needs no NVDA key: it is the arrows, as on Windows.
 
 ### Browse mode (web pages in Safari, Chrome, Edge, Firefox, Electron apps)
@@ -111,7 +115,24 @@ top (say all), as NVDA does.
 | NVDA+Shift+E | status menus (Wi-Fi, battery, sound, clock, apps' menu extras) as a list; Enter opens one |
 | NVDA+Shift+C | Control Center |
 | NVDA+Shift+N | notifications: read as a document (opens Notification Center if none are showing) |
-| NVDA+Shift+D | the Dock as a list (with badges and running apps); Enter opens one |
+| NVDA+D | the Dock as a list (with badges and running apps); Enter opens one |
+| NVDA+Shift+D | the desktop: Finder's desktop icons, arrows go through them |
+| NVDA+S | speech mode: talk, beeps, off |
+| NVDA+X | repeat the last thing spoken; twice: copy it |
+| NVDA+F2 | pass the next key through to the app |
+| NVDA+Shift+S | the selected text |
+| NVDA+Shift+End | status line |
+| NVDA+Shift+K | link destination |
+| NVDA+B | read the whole window |
+| NVDA+[ / NVDA+] | left / right click at the mouse |
+| NVDA+Command+M / N | mouse to the navigator object / navigator object to the mouse |
+| NVDA+Home / End, NVDA+Command+Home / End | review cursor: start / end of line, top / bottom |
+| NVDA+Shift+A | say all from the review cursor |
+| NVDA+F9 / F10 | review cursor: mark start / copy to the clipboard |
+| NVDA+Command+Shift+Left / Right, Up / Down | synth settings ring: setting, then change it (rate, voice) |
+| NVDA+5 / 6 / 7 | dynamic content changes, caret moves review cursor, focus moves navigator object: on / off |
+| NVDA+Escape | screen curtain: the screen black, for privacy |
+| NVDA+F1 | developer info for the navigator object (in the log and as a document) |
 | NVDA+Q | quit |
 
 In edit fields the arrows read as the caret moves: characters, words with Option, lines with
@@ -128,6 +149,14 @@ keys speak too: Control+F2 (menu bar), Control+F3 (Dock), Control+F8 (status men
 NVDA reads Windows notifications. While a menu is open the arrows go to the menu, even over a page in
 browse mode. (macOS needs "Keyboard navigation" on in System Settings › Keyboard for Tab to reach
 every control.)
+
+### Apps that show nothing to screen readers
+
+Most Mac apps expose their controls; Chromium and Electron apps are told to. A window that exposes
+nothing (games, apps that draw everything themselves) is announced and read with OCR: arrows read
+it, Enter clicks the word under the cursor, as NVDA's OCR result. Unlabeled buttons are read from the
+text in their picture. Terminals read new output as it arrives. A frozen app cannot freeze speech:
+accessibility calls give up after 1.5 seconds.
 
 Browse mode follows pages that change while you read (new messages, loaded results): it is
 updated in the background and the cursor stays on the same text. NVDA+F5 refreshes it by hand.

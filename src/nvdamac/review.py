@@ -114,3 +114,20 @@ class Review:
             return None
         self.pos -= 1
         return self.char()
+
+    def start_of_line(self) -> str:
+        self.pos = self._line_bounds(self.pos)[0]
+        return self.char()
+
+    def end_of_line(self) -> str:
+        s, e = self._line_bounds(self.pos)
+        self.pos = max(s, e - 1)
+        return self.char()
+
+    def top(self) -> str:
+        self.pos = 0
+        return self.line()
+
+    def bottom(self) -> str:
+        self.pos = self._line_bounds(max(len(self.text) - 1, 0))[0]
+        return self.line()

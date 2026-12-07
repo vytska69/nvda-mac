@@ -23,7 +23,7 @@ jobs:
       - name: macOS modules import and the command line starts
         # CI has no Accessibility permission, so this only checks the PyObjC side loads.
         run: |
-          python -c "import nvdamac.ax, nvdamac.keyboard, nvdamac.macos, nvdamac.speech, nvdamac.espeak, nvdamac.braille, nvdamac.addons, nvdamac.addonstore, nvdamac.ocr, nvdamac.review, nvdamac.speechdict, nvdamac.speechplayer, nvdamac.synth, nvdamac.louis, nvdamac.addonapi, nvdamac.viewer, nvdamac.system; print('imports ok')"
+          python -c "import nvdamac.ax, nvdamac.keyboard, nvdamac.macos, nvdamac.speech, nvdamac.espeak, nvdamac.braille, nvdamac.addons, nvdamac.addonstore, nvdamac.ocr, nvdamac.review, nvdamac.speechdict, nvdamac.speechplayer, nvdamac.synth, nvdamac.louis, nvdamac.addonapi, nvdamac.viewer, nvdamac.system, nvdamac.capslock; print('imports ok')"
           bash tools/make_app.sh && ls "dist/NVDA for Mac.app/Contents/MacOS"
           nvdamac --help
           python -c "from nvdamac.speech import Speech; s = Speech('en-US'); s.speak('hello'); print('speech ok')"
@@ -31,3 +31,5 @@ jobs:
           python -c "from nvdamac.espeak import EspeakSpeech; s = EspeakSpeech(); s.speak('hello'); print('espeak ok')"
           python -c "from nvdamac.viewer import TextWindow; w = TextWindow('Speech'); w.append('hello'); w.close(); print('viewer ok')"
           python -c "from nvdamac.system import MacSystem, dock_items, extras; s = MacSystem(); print('dock', len(dock_items(s.dock())), 'status menus', len(extras(s.all_apps())))"
+          python -c "from nvdamac.viewer import ScreenCurtain; c = ScreenCurtain(); c.close(); print('curtain ok')"
+          python -c "from nvdamac.capslock import CapsLockKey; k = CapsLockKey(); print('caps', k.active); k.restore(); import subprocess; print(subprocess.run(['hidutil','property','--get','UserKeyMapping'],capture_output=True,text=True).stdout.strip())"

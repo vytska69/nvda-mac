@@ -23,5 +23,12 @@ Next, roughly in order:
 5. **Settings dialogs** as real windows (the spoken menu and input gestures work now).
 6. **Add-ons**: textInfos, add-on updates, a wx stand-in for simple dialogs.
 
+Not ported yet, largest first: NVDA Remote Access (control of another computer through
+nvdaremote servers); the magnifier (macOS Zoom does this: Option+Command+8); math (MathCAT);
+document formatting toggles and their settings (font, colour, alignment, spelling errors, ...);
+settings dialogs as windows and the Python console; editing speech dictionaries and symbols from
+inside NVDA (the files work); audio ducking and sound split. Windows-only parts (UIA, IA2, MSAA,
+Office object models, touch screens, Windows OCR settings) have macOS equivalents or no meaning here.
+
 Known limits of macOS: some of what VoiceOver uses is undocumented; a few apps expose their elements
 only to VoiceOver; `AXEnhancedUserInterface` changes window animations in some apps.

@@ -69,7 +69,32 @@ GLOBAL_GESTURES = {
     "nvda+1": "toggle_input_help",
     "nvda+4": "toggle_command_keys",
     "nvda+shift+z": "toggle_sleep_mode",
-    "nvda+shift+s": "toggle_sleep_mode",
+    "nvda+shift+s": "report_current_selection",
+    "nvda+leftBracket": "left_mouse_click",
+    "nvda+rightBracket": "right_mouse_click",
+    "nvda+command+m": "move_mouse_to_navigator",
+    "nvda+command+n": "move_navigator_to_mouse",
+    "nvda+shift+end": "report_status_line",
+    "nvda+shift+k": "report_link_destination",
+    "nvda+x": "repeat_last_spoken",
+    "nvda+f2": "pass_next_key",
+    "nvda+5": "toggle_dynamic_content",
+    "nvda+6": "toggle_caret_moves_review",
+    "nvda+7": "toggle_focus_moves_navigator",
+    "nvda+escape": "toggle_screen_curtain",
+    "nvda+home": "review_start_of_line",
+    "nvda+end": "review_end_of_line",
+    "nvda+command+home": "review_top",
+    "nvda+command+end": "review_bottom",
+    "nvda+shift+a": "review_say_all",
+    "nvda+f9": "review_mark_start",
+    "nvda+f10": "review_copy",
+    "nvda+command+shift+rightArrow": "next_synth_setting",
+    "nvda+command+shift+leftArrow": "previous_synth_setting",
+    "nvda+command+shift+upArrow": "increase_synth_setting",
+    "nvda+command+shift+downArrow": "decrease_synth_setting",
+    "nvda+b": "speak_foreground",
+    "nvda+f1": "navigator_dev_info",
 }
 
 REVIEW_MODES = ("object", "document", "screen")
@@ -167,6 +192,14 @@ class ScreenReader:
         def speak(text, *args, **kwargs):
             for listener in self.speech_listeners:
                 listener(text)
+            if text and not kwargs.get("raw") and isinstance(text, str):
+                self.last_spoken = text
+            if self.speech_mode == "off":
+                return None
+            if self.speech_mode == "beeps":
+                from .addonapi import beep
+                beep(1000, 30)
+                return None
             return original(text, *args, **kwargs)
         speech.speak = speak
         speech._nvdamac_hooked = True
@@ -253,7 +286,8 @@ class ScreenReader:
         """A notification appeared (a window of Notification Center): read it, as NVDA reads toasts."""
         from .review import screen_text
         text = " ".join(line for line in screen_text(window).splitlines() if line.strip())
-        if text and self.app_name not in self.sleeping_apps:
+        if text and self.app_name not in self.sleeping_apps and \
+                self.conf["presentation"].get("reportDynamicContentChanges", True):
             self.speech.speak(text, interrupt=False)
             if self.braille is not None:
                 self.braille.show(text)
@@ -289,6 +323,242 @@ class ScreenReader:
         first = system.label(icons[0]) if icons else ""
         self.say(join((_("Desktop"), first,
                        _("{number} of {total}").format(number=1, total=len(icons)) if icons else "")))
+
+    # NVDA's other global commands -----------------------------------------------------------------
+    pass_next = False
+    set_clipboard: Optional[Callable[[str], None]] = None     # set by macos.run
+    element_at: Optional[Callable[[float, float], Any]] = None
+    element_frame: Optional[Callable[[Any], Any]] = None
+    curtain: Any = None
+    _review_mark: Optional[int] = None
+    _last_repeat = 0.0
+    _synth_setting = 0
+
+    def cmd_pass_next_key(self):
+        self.say(_("Pass next key through"))
+        self.pass_next = True
+
+    def _center(self, element):
+        frame = self.element_frame(element) if (self.element_frame and element is not None) else None
+        return (frame[0] + frame[2] / 2, frame[1] + frame[3] / 2) if frame else None
+
+    def _mouse_click(self, right: bool):
+        if self.mouse_click is None or self.mouse_position is None:
+            return
+        self.say(_("Right click") if right else _("Left click"))
+        x, y = self.mouse_position()
+        self.mouse_click(x, y, right)
+
+    def cmd_left_mouse_click(self):
+        self._mouse_click(False)
+
+    def cmd_right_mouse_click(self):
+        self._mouse_click(True)
+
+    def cmd_move_mouse_to_navigator(self):
+        point = self._center(self.navigator)
+        if point and self.mouse_move:
+            self.mouse_move(*point)
+            self._speak_navigator()
+
+    def cmd_move_navigator_to_mouse(self):
+        if self.mouse_position and self.element_at:
+            element = self.element_at(*self.mouse_position())
+            if element is not None:
+                self.navigator, self.review = element, None
+                self._speak_navigator()
+
+    def cmd_report_current_selection(self):
+        text = ""
+        if self.focus is not None and not self.browse_mode:
+            text = self.focus.get("AXSelectedText") or ""
+        self.say(_("selected %s") % text if text else _("No selection"))
+
+    def cmd_report_status_line(self):
+        from .presentation import descendant_text
+        window = self.focus.get("AXWindow") if self.focus is not None else None
+        status = None
+        stack = list((window.get("AXChildren") or []) if window is not None else [])
+        seen = 0
+        while stack and seen < 2000:
+            node = stack.pop(0)
+            seen += 1
+            if node.subrole == "AXApplicationStatus" or node.role == "AXStatusBar" or \
+                    str(node.get("AXRoleDescription") or "").lower() in ("status bar", "status"):
+                status = node
+                break
+            stack.extend(node.get("AXChildren") or [])
+        text = (descendant_text(status) or name_text(status)) if status is not None else ""
+        self.say(text or _("No status line found"))
+
+    def cmd_report_link_destination(self):
+        element = self.buffer.element if self.browse_mode else self.navigator
+        while element is not None and element.role != "AXLink":
+            element = element.get("AXParent")
+        url = element.get("AXURL") if element is not None else None
+        self.say(str(url) if url else _("Not a link."))
+
+    def cmd_repeat_last_spoken(self):
+        """NVDA+X: the last thing spoken again; twice quickly, copied to the clipboard."""
+        text = self.last_spoken
+        now = time.monotonic()
+        if now - self._last_repeat < 0.5 and text and self.set_clipboard:
+            self._last_repeat = 0.0
+            self.set_clipboard(text)
+            self.say(_("Copied to clipboard"))
+            self.last_spoken = text
+            return
+        self._last_repeat = now
+        if text:
+            self.say(text)
+            self.last_spoken = text
+
+    def _toggle(self, section: str, key: str, on: str, off: str):
+        value = not self.conf[section].get(key, True)
+        self.conf[section][key] = value
+        self.say(_(on) if value else _(off))
+
+    def cmd_toggle_dynamic_content(self):
+        self._toggle("presentation", "reportDynamicContentChanges",
+                     "report dynamic content changes on", "report dynamic content changes off")
+
+    def cmd_toggle_caret_moves_review(self):
+        self._toggle("reviewCursor", "followCaret", "caret moves review cursor on", "caret moves review cursor off")
+
+    def cmd_toggle_focus_moves_navigator(self):
+        self._toggle("reviewCursor", "followFocus", "focus moves navigator object on", "focus moves navigator object off")
+
+    def cmd_toggle_screen_curtain(self):
+        """NVDA+Escape: screen curtain, the screen black for privacy while the computer is used."""
+        if self.curtain is None:
+            try:
+                from .viewer import ScreenCurtain
+                self.curtain = ScreenCurtain()
+            except Exception:
+                log.exception("screen curtain")
+                return
+            self.say(_("Screen curtain enabled"))
+        else:
+            self.curtain.close()
+            self.curtain = None
+            self.say(_("Screen curtain disabled"))
+
+    def cmd_review_start_of_line(self):
+        self._review_say(self._review().start_of_line(), "blank", char=True)
+
+    def cmd_review_end_of_line(self):
+        self._review_say(self._review().end_of_line(), "blank", char=True)
+
+    def cmd_review_top(self):
+        self._review_say(self._review().top(), "blank")
+
+    def cmd_review_bottom(self):
+        self._review_say(self._review().bottom(), "blank")
+
+    def cmd_review_say_all(self):
+        review = self._review()
+        self.speech.cancel()
+        lines = review.text[review.pos:].splitlines()
+        for line in lines:
+            if line.strip():
+                self.speech.speak(line, interrupt=False)
+
+    def cmd_review_mark_start(self):
+        self._review_mark = self._review().pos
+        self.say(_("Start marked"))
+
+    def cmd_review_copy(self):
+        review = self._review()
+        if self._review_mark is None:
+            self.say(_("No start marker set"))
+            return
+        start, end = sorted((self._review_mark, review.pos))
+        text = review.text[start:end + 1]
+        if self.set_clipboard and text:
+            self.set_clipboard(text)
+            self.say(_("Copied to clipboard"))
+            self._review_mark = None
+
+    def _synth_settings(self) -> list:
+        settings = [("Rate", lambda: getattr(self.speech, "rate", None) if getattr(self.speech, "rate", None) is not None else 0.5,
+                     lambda v: (self.speech.set_rate(v), self.conf["speech"].__setitem__("rate", v)))]
+        voices = []
+        try:
+            voices = [v[0] for v in type(self.speech).voices()]
+        except Exception:
+            pass
+        if voices:
+            settings.append(("Voice", lambda: self.conf["speech"]["voice"],
+                             lambda v: (self.speech.set_voice(v), self.conf["speech"].__setitem__("voice", v))))
+        return settings, voices
+
+    def _speak_synth_setting(self):
+        settings, _voices = self._synth_settings()
+        name, get, _set = settings[self._synth_setting % len(settings)]
+        value = get()
+        self.say(f"{_(name)} {int(value * 100) if isinstance(value, float) else str(value or '').split('.')[-1]}")
+
+    def cmd_next_synth_setting(self):
+        self._synth_setting += 1
+        self._speak_synth_setting()
+
+    def cmd_previous_synth_setting(self):
+        self._synth_setting -= 1
+        self._speak_synth_setting()
+
+    def _change_synth_setting(self, step: int):
+        settings, voices = self._synth_settings()
+        name, get, put = settings[self._synth_setting % len(settings)]
+        value = get()
+        if name == "Rate":
+            put(round(max(0.0, min(1.0, (value or 0.5) + step * 0.05)), 2))
+        elif voices:
+            i = voices.index(value) if value in voices else -1
+            put(voices[max(0, min(len(voices) - 1, i + step))])
+        self._speak_synth_setting()
+
+    def cmd_increase_synth_setting(self):
+        self._change_synth_setting(1)
+
+    def cmd_decrease_synth_setting(self):
+        self._change_synth_setting(-1)
+
+    def cmd_speak_foreground(self):
+        """NVDA+B: the whole window in front, read from the top."""
+        from .review import screen_text
+        window = self.focus.get("AXWindow") if self.focus is not None else None
+        if window is None:
+            return
+        self.say(name_text(window))
+        for line in screen_text(window).splitlines():
+            self.speech.speak(line, interrupt=False)
+
+    def cmd_navigator_dev_info(self):
+        """NVDA+F1: everything the navigator object exposes, in the log and as a document."""
+        element = self.navigator
+        if element is None:
+            return
+        lines = ["Developer info for navigator object:"]
+        names = element.attribute_names() if hasattr(element, "attribute_names") else list(getattr(element, "attrs", {}))
+        for name in names:
+            try:
+                value = element.get(name)
+            except Exception as e:
+                value = e
+            lines.append(f"{name}: {str(value)[:300]!s}")
+        if hasattr(element, "actions"):
+            lines.append(f"actions: {', '.join(element.actions())}")
+        for line in lines:
+            log.info("%s", line)
+        self.show_document(lines)
+
+    def cmd_restart(self):
+        import os
+        import sys
+        self.say(_("Restart NVDA"))
+        if self.curtain is not None:
+            self.curtain.close()
+        os.execv(sys.executable, [sys.executable, "-m", "nvdamac"] + sys.argv[1:])
 
     def cmd_commands_quick_reference(self):
         """NVDA's Commands Quick Reference: every command and its keys, as a document to read."""
@@ -379,7 +649,9 @@ class ScreenReader:
         self._run_event("gainFocus", element, lambda: self._default_focus(element))
 
     def _default_focus(self, element: Any) -> None:
-        self.focus = self.navigator = element
+        self.focus = element
+        if self.conf.get("reviewCursor", {}).get("followFocus", True) or self.navigator is None:
+            self.navigator = element
         self.review = None
         if self.virtual_document:
             self.buffer, self.virtual_document = None, False
@@ -551,6 +823,9 @@ class ScreenReader:
         """A key press; True when the screen reader used it (the app does not get it)."""
         self.last_key = gesture
         self._last_key_time = time.monotonic()
+        if self.pass_next and gesture not in ("", "control"):
+            self.pass_next = False
+            return False
         if gesture == "control":
             self.speech.cancel()
             return False
@@ -737,10 +1012,21 @@ class ScreenReader:
             window = self.focus.get("AXWindow") or self.focus.get("AXTopLevelUIElement")
         self.say(name_text(window) if window is not None else _("No focus"))
 
+    speech_mode = "talk"
+    last_spoken = ""
+    SPEECH_MODES = ("talk", "beeps", "off")
+
     def cmd_toggle_speech(self):
-        on = self.speech.toggle()
-        if on:
-            self.say(_("Speech mode {mode}").format(mode=pgettext("speechModes", "talk")))
+        """NVDA+S: speech mode talk, beeps, off, as NVDA."""
+        new = self.SPEECH_MODES[(self.SPEECH_MODES.index(self.speech_mode) + 1) % len(self.SPEECH_MODES)]
+        message = _("Speech mode {mode}").format(mode=pgettext("speechModes", new))
+        if new == "talk":
+            self.speech_mode = new
+            self.say(message)
+        else:
+            self.speech_mode = "talk"
+            self.say(message)
+            self.speech_mode = new
 
     def cmd_quit(self):
         self.say(_("Exit NVDA"))
@@ -1018,6 +1304,7 @@ class ScreenReader:
             Action(pgettext("addonStore", "Installed add-ons"), self._open_installed),
             Action(_("Add-on Store"), self._open_store),
             Action(_label("&Save configuration"), lambda: (self.save_settings(), self.say(_("Configuration saved")))),
+            Action(_("Restart NVDA"), self.cmd_restart),
             Action(_label("E&xit"), self.cmd_quit),
         ]
         self.modal = Menu(self.say, items)
@@ -1281,10 +1568,12 @@ class ScreenReader:
 
     def announce(self, text: str) -> None:
         """An app asked for something to be read (AXAnnouncementRequested)."""
-        if text:
+        if text and self.conf["presentation"].get("reportDynamicContentChanges", True):
             self.say(text, interrupt=False)
 
     def live_region_changed(self, element: Any) -> None:
+        if not self.conf["presentation"].get("reportDynamicContentChanges", True):
+            return
         text = descendant_text(element) or name_text(element)
         if text:
             self.say(text, interrupt=False)
