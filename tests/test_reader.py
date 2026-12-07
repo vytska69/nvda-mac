@@ -42,6 +42,10 @@ class Fake:
         self.focused += 1
         return True
 
+    def set(self, attribute, value):
+        self.attrs[attribute] = value
+        return True
+
     def get_range(self, attribute="AXSelectedTextRange"):
         return self.range
 
@@ -760,7 +764,7 @@ def test_macos_places_menu_bar_status_menus_dock_notifications():
     r.handle_key("c", "c")
     r.handle_key("enter")
     assert clock.pressed == 1 and r.modal is None
-    r.handle_key("nvda+shift+d")
+    r.handle_key("nvda+d")
     r.handle_key("downArrow")
     assert speech.spoken[-1] == "Mail 3 running 2 of 2"
     r.handle_key("enter")
@@ -779,3 +783,29 @@ def test_arrows_go_to_an_open_menu_over_browse_mode():
     assert not r.handle_key("downArrow")                # the menu gets the arrow
     r.menu_closed(None)
     assert r.handle_key("downArrow")
+
+
+def test_caps_lock_mapping_keeps_the_users_own_mappings():
+    from nvdamac.capslock import parse_mappings, mapping_json, CAPS_LOCK_USAGE, F18_USAGE
+    out = ("(\n        {\n        HIDKeyboardModifierMappingDst = 30064771300;\n"
+           "        HIDKeyboardModifierMappingSrc = 30064771299;\n    }\n)")
+    assert parse_mappings(out) == [(30064771299, 30064771300)]
+    assert parse_mappings("(null)") == []
+    assert str(CAPS_LOCK_USAGE) in mapping_json([(CAPS_LOCK_USAGE, F18_USAGE)])
+
+
+def test_desktop_like_voiceover():
+    icons = [Fake("AXImage", AXTitle="Report.pdf"), Fake("AXImage", AXTitle="Photos")]
+    group = Fake("AXGroup", icons)
+    finder = Fake("AXApplication", [Fake("AXScrollArea", [group], AXDescription="desktop")])
+    activated = []
+
+    class System:
+        def activate(self, bundle_id): activated.append(bundle_id)
+        def finder(self): return finder
+
+    r, speech = reader()
+    r.system = System()
+    r.handle_key("nvda+shift+d")
+    assert activated == ["com.apple.finder"] and speech.spoken[-1] == "Desktop Report dot pdf 1 of 2"
+    assert group.attrs.get("AXFocused") is True

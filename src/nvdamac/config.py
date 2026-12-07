@@ -23,6 +23,7 @@ DEFAULTS = {
     },
     "keyboard": {
         "nvdaModifier": "control+option",
+        "useCapsLockAsNVDAModifierKey": True,     # as VoiceOver: Caps Lock held is the NVDA key
         "speakTypedCharacters": True,
         "speakTypedWords": False,
         "speakCommandKeys": False,

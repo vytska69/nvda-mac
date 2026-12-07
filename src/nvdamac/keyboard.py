@@ -99,14 +99,22 @@ class KeyboardTap:
     """
 
     def __init__(self, on_key: Callable[[str, str], bool], on_control: Callable[[], None],
-                 nvda_modifier: int = NVDA_MODIFIER):
+                 nvda_modifier: int = NVDA_MODIFIER, caps_lock_key: Optional[int] = None,
+                 on_caps_double: Optional[Callable[[], None]] = None):
         import Quartz as Q
+        import time
+        self.time = time
+        self.caps_lock_key = caps_lock_key       # the key Caps Lock is remapped to (F18), held as NVDA
+        self.on_caps_double = on_caps_double
+        self.caps_held = self.caps_used = False
+        self.caps_last_tap = 0.0
 
         self.Q = Q
         self.on_key = on_key
         self.on_control = on_control
         self.nvda_modifier = nvda_modifier
-        mask = Q.CGEventMaskBit(Q.kCGEventKeyDown) | Q.CGEventMaskBit(Q.kCGEventFlagsChanged)
+        mask = Q.CGEventMaskBit(Q.kCGEventKeyDown) | Q.CGEventMaskBit(Q.kCGEventFlagsChanged) | \
+            Q.CGEventMaskBit(Q.kCGEventKeyUp)
         self.tap = Q.CGEventTapCreate(Q.kCGSessionEventTap, Q.kCGHeadInsertEventTap,
                                       Q.kCGEventTapOptionDefault, mask, self._callback, None)
         if self.tap is None:
@@ -125,6 +133,24 @@ class KeyboardTap:
             return event                                 # a key NVDA for Mac sent itself
         keycode = Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode)
         flags = Q.CGEventGetFlags(event)
+        if self.caps_lock_key is not None and keycode == self.caps_lock_key:
+            if event_type == Q.kCGEventKeyDown and not self.caps_held:
+                self.caps_held, self.caps_used = True, False
+                self.on_control()                      # like NVDA: the NVDA key on its own stops speech
+            elif event_type == Q.kCGEventKeyUp:
+                self.caps_held = False
+                now = self.time.monotonic()
+                if not self.caps_used:
+                    if now - self.caps_last_tap < 0.4 and self.on_caps_double:
+                        self.on_caps_double()
+                        now = 0.0
+                    self.caps_last_tap = now
+            return None                                # the NVDA key never reaches the app
+        if event_type == Q.kCGEventKeyUp:
+            return event
+        if self.caps_held:
+            self.caps_used = True
+            flags |= self.nvda_modifier
         if event_type == Q.kCGEventFlagsChanged:
             if keycode in CONTROL_KEYS and flags & CONTROL:
                 self.on_control()

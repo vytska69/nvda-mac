@@ -73,6 +73,24 @@ def dock_label(item: Any) -> str:
     return " ".join(p for p in parts if p)
 
 
+def desktop_area(finder: Any) -> Any:
+    """Finder's desktop: the scroll area that is not in any window, holding the desktop icons."""
+    for child in (finder.get("AXChildren") or []) if finder is not None else []:
+        if child.role == "AXScrollArea":
+            return child
+    return None
+
+
+def desktop_icons(area: Any) -> list:
+    icons = []
+    for child in (area.get("AXChildren") or []) if area is not None else []:
+        if child.role in ("AXList", "AXGroup", "AXOutline"):
+            icons += list(child.get("AXChildren") or [])
+        elif child.role == "AXImage" or child.role == "AXButton":
+            icons.append(child)
+    return icons
+
+
 def notification_lines(center: Any) -> list[str]:
     """The text of each notification on screen (banners, or Notification Center's list)."""
     from .review import screen_text
@@ -115,6 +133,14 @@ class MacSystem:
 
     def notification_center(self):
         return self.app(NOTIFICATION_CENTER)
+
+    def finder(self):
+        return self.app("com.apple.finder")
+
+    def activate(self, bundle_id: str) -> None:
+        apps = self.NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle_id)
+        if apps and len(apps):
+            apps[0].activateWithOptions_(0)
 
     def control_center(self):
         return self.app("com.apple.controlcenter")

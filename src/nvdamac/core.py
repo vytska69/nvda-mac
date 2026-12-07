@@ -64,7 +64,8 @@ GLOBAL_GESTURES = {
     "nvda+shift+e": "status_menus",
     "nvda+shift+c": "control_center",
     "nvda+shift+n": "notification_center",
-    "nvda+shift+d": "dock",
+    "nvda+d": "dock",
+    "nvda+shift+d": "desktop",
     "nvda+1": "toggle_input_help",
     "nvda+4": "toggle_command_keys",
     "nvda+shift+z": "toggle_sleep_mode",
@@ -265,6 +266,29 @@ class ScreenReader:
                                                    for i in items])
         if self.modal.closed:
             self.modal = None
+
+    def cmd_desktop(self):
+        """NVDA+Shift+D (Caps Lock+Shift+D, as VoiceOver): to the desktop; arrows go through its icons
+        (Finder's own), Command+O or Command+Down opens one."""
+        from . import system
+        if self.system is not None:
+            self.system.activate("com.apple.finder")
+        finder = self.system.finder() if self.system else None
+        area = system.desktop_area(finder)
+        if area is None:
+            self.say(_("Desktop"))
+            return
+        icons = system.desktop_icons(area)
+        container = icons[0].get("AXParent") if icons else area
+        try:
+            (container or area).set("AXFocused", True)
+            if icons and container is not None:
+                container.set("AXSelectedChildren", [icons[0].ref] if hasattr(icons[0], "ref") else [icons[0]])
+        except Exception:
+            log.debug("desktop focus", exc_info=True)
+        first = system.label(icons[0]) if icons else ""
+        self.say(join((_("Desktop"), first,
+                       _("{number} of {total}").format(number=1, total=len(icons)) if icons else "")))
 
     def cmd_commands_quick_reference(self):
         """NVDA's Commands Quick Reference: every command and its keys, as a document to read."""

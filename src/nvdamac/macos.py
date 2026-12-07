@@ -194,7 +194,21 @@ def run(reader, use_keyboard=True):
     modifier = 0
     for part in reader.conf["keyboard"]["nvdaModifier"].split("+"):
         modifier |= masks.get(part.strip(), 0)
-    tap = KeyboardTap(reader.handle_key, reader.speech.cancel, modifier or CONTROL | OPTION) if use_keyboard else None
+    caps = None
+    if use_keyboard and reader.conf["keyboard"].get("useCapsLockAsNVDAModifierKey", True):
+        from .capslock import F18_KEYCODE, CapsLockKey, toggle_caps_lock
+        try:
+            caps = CapsLockKey()
+        except Exception:
+            log.exception("Caps Lock as the NVDA key")
+    tap = KeyboardTap(reader.handle_key, reader.speech.cancel, modifier or CONTROL | OPTION,
+                      caps_lock_key=F18_KEYCODE if caps is not None and caps.active else None,
+                      on_caps_double=toggle_caps_lock if caps is not None else None) if use_keyboard else None
+    if caps is not None:
+        import atexit
+        import signal
+        atexit.register(caps.restore)          # Caps Lock is Caps Lock again when NVDA for Mac stops
+        signal.signal(signal.SIGTERM, lambda *_a: (caps.restore(), AppHelper.stopEventLoop()))
     from . import addonstore, ocr
 
     def recognize(element):
@@ -235,4 +249,6 @@ def run(reader, use_keyboard=True):
         log.exception("no mouse tracking")
         mouse = None
     AppHelper.runConsoleEventLoop(installInterrupt=True)
+    if caps is not None:
+        caps.restore()
     del tap, mouse
