@@ -107,12 +107,27 @@ top (say all), as NVDA does.
 | NVDA+Shift+O | report the navigator object |
 | NVDA+Backspace | navigator to focus |
 | NVDA+Enter | activate the navigator object |
+| NVDA+Shift+M | open the Apple menu; Left/Right go through the app's menus, Escape closes. Twice: status menus |
+| NVDA+Shift+E | status menus (Wi-Fi, battery, sound, clock, apps' menu extras) as a list; Enter opens one |
+| NVDA+Shift+C | Control Center |
+| NVDA+Shift+N | notifications: read as a document (opens Notification Center if none are showing) |
+| NVDA+Shift+D | the Dock as a list (with badges and running apps); Enter opens one |
 | NVDA+Q | quit |
 
 In edit fields the arrows read as the caret moves: characters, words with Option, lines with
 Up/Down; selections are spoken, and typed characters and words are echoed. Capitals are spoken at a
 higher pitch. With the mouse, what is under the pointer is read. Announcements apps make
 (`AXAnnouncementRequested`) and live regions on web pages are read as they come.
+
+### macOS's own places
+
+The menu bar, status menus, Control Center, Notification Center, the Dock and Spotlight are separate
+system processes, never the app in front. NVDA for Mac follows them all the time, so macOS's own
+keys speak too: Control+F2 (menu bar), Control+F3 (Dock), Control+F8 (status menus), Command+Space
+(Spotlight), Fn+N (Notification Center), Command+Tab. New notifications are read as they appear, as
+NVDA reads Windows notifications. While a menu is open the arrows go to the menu, even over a page in
+browse mode. (macOS needs "Keyboard navigation" on in System Settings › Keyboard for Tab to reach
+every control.)
 
 Browse mode follows pages that change while you read (new messages, loaded results): it is
 updated in the background and the cursor stays on the same text. NVDA+F5 refreshes it by hand.

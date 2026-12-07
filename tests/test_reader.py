@@ -731,3 +731,51 @@ def test_commands_quick_reference_and_about():
     assert r.virtual_document and "report time: NVDA + f12" in r.buffer.text
     r.cmd_about()
     assert r.buffer.text.startswith("NVDA for Mac ")
+
+
+def test_macos_places_menu_bar_status_menus_dock_notifications():
+    apple = Fake("AXMenuBarItem", AXTitle="Apple")
+    app = Fake("AXApplication", AXMenuBar=Fake("AXMenuBar", [apple, Fake("AXMenuBarItem", AXTitle="Safari")]))
+    wifi = Fake("AXMenuBarItem", AXDescription="Wi-Fi")
+    clock = Fake("AXMenuBarItem", AXDescription="Clock", AXIdentifier="com.apple.menuextra.clock")
+    control = Fake("AXApplication", AXExtrasMenuBar=Fake("AXMenuBar", [wifi, clock]))
+    mail = Fake("AXDockItem", AXTitle="Mail", AXStatusLabel="3", AXIsApplicationRunning=True)
+    dock = Fake("AXApplication", [Fake("AXList", [Fake("AXDockItem", AXTitle="Finder"), mail])])
+    banner = Fake("AXWindow", [Fake("AXStaticText", AXValue="Messages"), Fake("AXStaticText", AXValue="Ann: hi")])
+    center = Fake("AXApplication", AXWindows=[banner])
+
+    class System:
+        def frontmost(self): return app
+        def all_apps(self): return [app, control]
+        def dock(self): return dock
+        def notification_center(self): return center
+        def control_center(self): return control
+
+    r, speech = reader()
+    r.system = System()
+    r.handle_key("nvda+shift+m")
+    assert apple.pressed == 1 and speech.spoken[-1] == "Apple menu"
+    r.handle_key("nvda+shift+e")
+    assert speech.spoken[-1].startswith("Status menus ")
+    r.handle_key("c", "c")
+    r.handle_key("enter")
+    assert clock.pressed == 1 and r.modal is None
+    r.handle_key("nvda+shift+d")
+    r.handle_key("downArrow")
+    assert speech.spoken[-1] == "Mail 3 running 2 of 2"
+    r.handle_key("enter")
+    assert mail.pressed == 1
+    r.handle_key("nvda+shift+n")
+    assert r.virtual_document and "Ann: hi" in r.buffer.text
+    r.notification_banner(banner)
+    assert speech.spoken[-1] == "Messages Ann: hi"
+
+
+def test_arrows_go_to_an_open_menu_over_browse_mode():
+    r, speech = reader()
+    r.focus_changed(page())
+    assert r.handle_key("downArrow")                    # browse mode reads the page
+    r.menu_opened(None)
+    assert not r.handle_key("downArrow")                # the menu gets the arrow
+    r.menu_closed(None)
+    assert r.handle_key("downArrow")

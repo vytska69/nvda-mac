@@ -1,0 +1,120 @@
+"""macOS's own places, which belong to system processes rather than the app in front: the menu bar
+(with the Apple menu), the status menus on the right of it (Control Center, Wi-Fi, battery, clock,
+apps' menu extras), Notification Center and the Dock.
+
+Plain functions over accessibility elements, so the screen reader's commands can be tested with fake
+elements; `MacSystem` finds the real ones.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Any, Optional
+
+log = logging.getLogger(__name__)
+
+# System processes whose notifications NVDA for Mac always follows, frontmost or not.
+SYSTEM_UI = ("com.apple.controlcenter", "com.apple.systemuiserver", "com.apple.notificationcenterui",
+             "com.apple.dock", "com.apple.Spotlight", "com.apple.WindowManager")
+NOTIFICATION_CENTER = "com.apple.notificationcenterui"
+
+
+def label(element: Any) -> str:
+    from .presentation import descendant_text, name_text
+    for attr in ("AXTitle", "AXDescription", "AXHelp"):
+        value = element.get(attr)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return name_text(element) or descendant_text(element, limit=200) or ""
+
+
+def menu_bar_items(app: Any) -> list:
+    """The app's menu bar: the Apple menu first, then the app's menus."""
+    bar = app.get("AXMenuBar") if app is not None else None
+    return list(bar.get("AXChildren") or []) if bar is not None else []
+
+
+def extras(apps: list) -> list:
+    """The status menus (menu extras) of every app, in the order they are on screen, right to left
+    as VoiceOver reads them."""
+    found = []
+    for app in apps:
+        bar = app.get("AXExtrasMenuBar")
+        for item in (bar.get("AXChildren") or []) if bar is not None else []:
+            found.append(item)
+
+    def x(item):
+        try:
+            from .ocr import element_frame
+            frame = element_frame(item)
+            return -frame[0] if frame else 0
+        except Exception:
+            return 0
+    return sorted(found, key=x)
+
+
+def dock_items(dock: Any) -> list:
+    if dock is None:
+        return []
+    items = []
+    for child in dock.get("AXChildren") or []:
+        if child.role == "AXList":
+            items += [i for i in child.get("AXChildren") or [] if i.subrole != "AXSeparatorDockItem"]
+    return items
+
+
+def dock_label(item: Any) -> str:
+    parts = [label(item)]
+    badge = item.get("AXStatusLabel")
+    if badge:
+        parts.append(str(badge))
+    if item.get("AXIsApplicationRunning") is True:
+        from .i18n import _
+        parts.append(_("running"))
+    return " ".join(p for p in parts if p)
+
+
+def notification_lines(center: Any) -> list[str]:
+    """The text of each notification on screen (banners, or Notification Center's list)."""
+    from .review import screen_text
+    lines = []
+    for window in (center.get("AXWindows") or []) if center is not None else []:
+        text = screen_text(window)
+        lines += [line for line in text.splitlines() if line.strip()]
+    return lines
+
+
+class MacSystem:
+    """Finds the system processes (macOS only)."""
+
+    def __init__(self):
+        from AppKit import NSRunningApplication, NSWorkspace
+        self.NSRunningApplication, self.NSWorkspace = NSRunningApplication, NSWorkspace
+
+    def pid(self, bundle_id: str) -> Optional[int]:
+        apps = self.NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle_id)
+        return apps[0].processIdentifier() if apps and len(apps) else None
+
+    def app(self, bundle_id: str):
+        from .ax import Element
+        pid = self.pid(bundle_id)
+        return Element.application(pid) if pid else None
+
+    def frontmost(self):
+        from .ax import Element
+        app = self.NSWorkspace.sharedWorkspace().frontmostApplication()
+        return Element.application(app.processIdentifier()) if app is not None else None
+
+    def all_apps(self) -> list:
+        from .ax import Element
+        return [Element.application(a.processIdentifier())
+                for a in self.NSWorkspace.sharedWorkspace().runningApplications()
+                if a.processIdentifier() > 0]
+
+    def dock(self):
+        return self.app("com.apple.dock")
+
+    def notification_center(self):
+        return self.app(NOTIFICATION_CENTER)
+
+    def control_center(self):
+        return self.app("com.apple.controlcenter")

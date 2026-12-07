@@ -227,3 +227,37 @@ class InputGestures(Modal):
                     self.say(self._item())
                     break
         return True
+
+
+class Chooser(Modal):
+    """A spoken list to pick from (status menus, the Dock): Up/Down, Home/End, a letter jumps, Enter
+    runs the item's action and closes, Escape closes."""
+
+    def __init__(self, say, title: str, items: list[tuple[str, Callable[[], None]]]):
+        super().__init__(say)
+        self.items, self.pos = items, 0
+        say(f"{title} {self._item()}" if items else title)
+        if not items:
+            self.closed = True
+
+    def _item(self) -> str:
+        return f"{self.items[self.pos][0]} {_('{number} of {total}').format(number=self.pos + 1, total=len(self.items))}"
+
+    def handle(self, gesture: str, char: str) -> bool:
+        if gesture == "escape":
+            self.closed = True
+        elif gesture in ("downArrow", "upArrow", "home", "end"):
+            self.pos = {"downArrow": min(self.pos + 1, len(self.items) - 1), "upArrow": max(self.pos - 1, 0),
+                        "home": 0, "end": len(self.items) - 1}[gesture]
+            self.say(self._item())
+        elif gesture in ("enter", "space"):
+            self.closed = True
+            self.items[self.pos][1]()
+        elif len(char) == 1 and char.isprintable():
+            order = list(range(self.pos + 1, len(self.items))) + list(range(0, self.pos + 1))
+            for k in order:
+                if self.items[k][0].lower().startswith(char.lower()):
+                    self.pos = k
+                    self.say(self._item())
+                    break
+        return True

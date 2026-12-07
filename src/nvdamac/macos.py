@@ -22,6 +22,7 @@ NOTIFICATIONS = (
     "AXFocusedWindowChanged",
     "AXValueChanged",
     "AXMenuOpened",
+    "AXMenuClosed",
     "AXMenuItemSelected",
     "AXSelectedChildrenChanged",
     "AXSelectedTextChanged",
@@ -31,6 +32,7 @@ NOTIFICATIONS = (
     "AXAnnouncementRequested",
     "AXLayoutChanged",
     "AXRowCountChanged",
+    "AXWindowCreated",
 )
 
 
@@ -50,9 +52,25 @@ class Apps(NSObject):
 
     @objc.python_method
     def start(self):
+        self._observe_system()
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
         if app is not None:
             self._activate(app, announce=False)
+
+    @objc.python_method
+    def _observe_system(self):
+        # macOS's own places (status menus, Control Center, Notification Center, the Dock, Spotlight)
+        # are separate processes that are never frontmost: follow them all the time.
+        from AppKit import NSRunningApplication
+        from .system import NOTIFICATION_CENTER, SYSTEM_UI
+        self.notification_pids = set()
+        for bundle_id in SYSTEM_UI:
+            for running in NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle_id) or []:
+                pid = running.processIdentifier()
+                if pid not in self.observers:
+                    self._observe(pid, Element.application(pid))
+                if bundle_id == NOTIFICATION_CENTER:
+                    self.notification_pids.add(pid)
 
     def activated_(self, note):
         self._activate(note.userInfo()["NSWorkspaceApplicationKey"])
@@ -63,6 +81,7 @@ class Apps(NSObject):
 
     @objc.python_method
     def _activate(self, app, announce=True):
+        self._observe_system()                 # a system process may have restarted (Dock, Control Center)
         pid = app.processIdentifier()
         element = Element.application(pid)
         element.enable_full_tree()
@@ -104,6 +123,17 @@ class Apps(NSObject):
     def _notification(self, observer, ref, name, refcon):
         try:
             element = Element(ref)
+            if name == "AXWindowCreated":
+                err, pid = AS.AXUIElementGetPid(ref, None)
+                if err == 0 and pid in getattr(self, "notification_pids", ()):
+                    self.reader.notification_banner(element)
+                return
+            if name == "AXMenuOpened":
+                self.reader.menu_opened(element)
+                return
+            if name == "AXMenuClosed":
+                self.reader.menu_closed(element)
+                return
             if name in ("AXFocusedUIElementChanged", "AXMenuItemSelected"):
                 self.reader.focus_changed(element)
             elif name == "AXFocusedWindowChanged":
@@ -196,6 +226,8 @@ def run(reader, use_keyboard=True):
     reader.battery_status = battery_status
     reader.run_async = addonstore._thread_then_main
     reader.call_later = lambda delay, func: AppHelper.callLater(delay, func)
+    from .system import MacSystem
+    reader.system = MacSystem()
     apps.start()
     try:
         mouse = Mouse(reader)

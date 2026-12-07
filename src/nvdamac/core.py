@@ -12,9 +12,9 @@ from typing import Any, Callable, Optional
 
 from . import browsemode, symbols
 from .browsemode import Buffer, QUICK_NAV, is_focus_mode_element, web_area_of
-from .modes import Action, ElementsList, Find, Menu, Setting, _label
+from .modes import Action, Chooser, ElementsList, Find, Menu, Setting, _label
 from .i18n import _, ngettext, pgettext
-from .presentation import descendant_text, name_text, object_speech
+from .presentation import descendant_text, join, name_text, object_speech
 from .textreview import caret_speech
 
 log = logging.getLogger(__name__)
@@ -60,6 +60,11 @@ GLOBAL_GESTURES = {
     "nvda+f": "report_formatting",
     "nvda+c": "report_clipboard",
     "nvda+shift+b": "report_battery",
+    "nvda+shift+m": "menu_bar",
+    "nvda+shift+e": "status_menus",
+    "nvda+shift+c": "control_center",
+    "nvda+shift+n": "notification_center",
+    "nvda+shift+d": "dock",
     "nvda+1": "toggle_input_help",
     "nvda+4": "toggle_command_keys",
     "nvda+shift+z": "toggle_sleep_mode",
@@ -172,6 +177,95 @@ class ScreenReader:
             self.speech_listeners.append(self.viewers.spoken)
         return self.viewers
 
+    # macOS places: menu bar, status menus, Control Center, Notification Center, Dock -----------------
+    system: Any = None                   # system.MacSystem, set by macos.run
+    _last_menu_bar = 0.0
+
+    def cmd_menu_bar(self):
+        """NVDA+Shift+M: opens the Apple menu (Left/Right go to the app's menus, as with Control+F2);
+        twice quickly: the status menus."""
+        from . import system
+        now = time.monotonic()
+        if now - self._last_menu_bar < 0.5:
+            self._last_menu_bar = 0.0
+            self.cmd_status_menus()
+            return
+        self._last_menu_bar = now
+        items = system.menu_bar_items(self.system.frontmost() if self.system else None)
+        if not items:
+            self.say(_("No menu bar"))
+            return
+        items[0].perform("AXPress")
+        self.menu_open = True
+        self.say(join((system.label(items[0]) or "Apple", _("menu"))))
+
+    def cmd_status_menus(self):
+        """NVDA+Shift+E: the status menus on the right of the menu bar (Wi-Fi, battery, clock, apps'
+        menu extras) as a list; Enter opens one."""
+        from . import system
+        items = system.extras(self.system.all_apps() if self.system else [])
+        self.modal = Chooser(self.say, _("Status menus"),
+                             [(system.label(i), lambda i=i: i.perform("AXPress")) for i in items])
+        if self.modal.closed:
+            self.modal = None
+
+    def cmd_control_center(self):
+        from . import system
+        center = self.system.control_center() if self.system else None
+        items = system.extras([center]) if center is not None else []
+        target = next((i for i in items if "controlcenter" in str(i.get("AXIdentifier") or "").lower()),
+                      items[-1] if items else None)
+        if target is None:
+            self.say(_("Control Center"))
+            return
+        target.perform("AXPress")
+        self.say(_("Control Center"))
+
+    def cmd_notification_center(self):
+        """NVDA+Shift+N: the notifications on screen as a document; opens Notification Center first
+        when none are showing."""
+        from . import system
+        center = self.system.notification_center() if self.system else None
+        lines = system.notification_lines(center)
+        if lines:
+            self.show_document([_("Notification Center")] + lines)
+            return
+        clock = next((i for i in system.extras([self.system.control_center()] if self.system else [])
+                      if "clock" in str(i.get("AXIdentifier") or "").lower()), None)
+        if clock is None:
+            self.say(_("No notifications"))
+            return
+        clock.perform("AXPress")                # the clock opens Notification Center
+
+        def read():
+            found = system.notification_lines(self.system.notification_center())
+            if found:
+                self.show_document([_("Notification Center")] + found)
+            else:
+                self.say(_("No notifications"))
+        if self.call_later:
+            self.call_later(1.0, read)
+        else:
+            read()
+
+    def notification_banner(self, window: Any) -> None:
+        """A notification appeared (a window of Notification Center): read it, as NVDA reads toasts."""
+        from .review import screen_text
+        text = " ".join(line for line in screen_text(window).splitlines() if line.strip())
+        if text and self.app_name not in self.sleeping_apps:
+            self.speech.speak(text, interrupt=False)
+            if self.braille is not None:
+                self.braille.show(text)
+
+    def cmd_dock(self):
+        """NVDA+Shift+D: the Dock's apps, folders and Trash as a list; Enter opens one."""
+        from . import system
+        items = system.dock_items(self.system.dock() if self.system else None)
+        self.modal = Chooser(self.say, _("Dock"), [(system.dock_label(i), lambda i=i: i.perform("AXPress"))
+                                                   for i in items])
+        if self.modal.closed:
+            self.modal = None
+
     def cmd_commands_quick_reference(self):
         """NVDA's Commands Quick Reference: every command and its keys, as a document to read."""
         lines = [_label("Commands &Quick Reference")]
@@ -200,9 +294,18 @@ class ScreenReader:
     def cmd_toggle_braille_viewer(self):
         self._viewers().toggle_braille()
 
+    menu_open = False                   # a menu is open (Apple menu, an app's menu, a context menu)
+
     @property
     def browse_mode(self) -> bool:
-        return self.buffer is not None and not self.focus_mode
+        return self.buffer is not None and not self.focus_mode and not self.menu_open
+
+    def menu_opened(self, menu: Any) -> None:
+        """Keys go to the menu while it is open, even over a page in browse mode."""
+        self.menu_open = True
+
+    def menu_closed(self, menu: Any) -> None:
+        self.menu_open = False
 
     def say(self, text: str, interrupt: bool = True) -> None:
         self.speech.speak(text, interrupt)
