@@ -78,9 +78,9 @@ def main():
         step(f"tab {i + 1}", "tab")
     KEYS["f6"] = 97
     step("F6: to the sidebar", "f6", "tree view item")
-    step("down in the sidebar", "down", "tree view item")
-    step("down again", "down", "tree view item")
-    step("up", "up", "tree view item")
+    step("down in the sidebar", "down", "tree view item", wait=3)
+    step("down again", "down", "tree view item", wait=3)
+    step("up", "up", "tree view item", wait=3)
     step("F6: back to the page", "f6", "button")
     step("tab to the page", "tab")
     step("tab", "tab")

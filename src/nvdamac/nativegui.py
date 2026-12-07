@@ -406,11 +406,26 @@ class Dialog:
                 previous.activateWithOptions_(0)       # back to the app that was in front
 
     # Speech ------------------------------------------------------------------------------------
+    def _registered(self, view):
+        """The control NVDA made that this responder belongs to: a text field's field editor, or a
+        view inside one of NVDA's controls."""
+        candidates = [view]
+        if isinstance(view, AppKit.NSTextView):
+            candidates.append(view.delegate())
+        node = view
+        for _depth in range(4):
+            node = node.superview() if node is not None and hasattr(node, "superview") else None
+            candidates.append(node)
+        for candidate in candidates:
+            if candidate is not None and (key(candidate) in self.views or
+                                          (self.table is not None and candidate == self.table)):
+                return candidate
+        return view
+
     def describe(self, view) -> str:
         if view is None:
             return ""
-        if isinstance(view, AppKit.NSTextView) and view.isFieldEditor():
-            view = view.delegate()
+        view = self._registered(view)
         if self.table is not None and view == self.table:
             return f"{plain(_('&Categories:'))} {_('list')} {self.category_text()}"
         thing = self.views.get(key(view))
@@ -418,11 +433,12 @@ class Dialog:
             return thing.spoken()
         if isinstance(thing, str):
             return thing
+        log.info("no description for %s", type(view).__name__)
         return ""
 
     def focus_moved(self) -> None:
         view = self.window.firstResponder()
-        focus_key = key(view.delegate()) if isinstance(view, AppKit.NSTextView) and view.isFieldEditor() else key(view)
+        focus_key = key(self._registered(view)) if view is not None else 0
         if focus_key == self.last_focus:
             return
         self.last_focus = focus_key
