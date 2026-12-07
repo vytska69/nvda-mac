@@ -49,21 +49,26 @@ class Phonemizer:
     IPA_WITH_TIES = 0x36100 + 0x82          # as NVDA's driver: IPA, U+0361 ties between letters of a phoneme
 
     def __init__(self, language: str = "en"):
-        from ..espeak import find_library, initialize
+        from ..espeak import LOCK, find_library, initialize
+        self.LOCK = LOCK
         path = find_library() or ctypes.util.find_library("espeak-ng") or "libespeak-ng.so.1"
         self.lib = ctypes.CDLL(path)
-        if initialize(self.lib, self.AUDIO_OUTPUT_SYNCHRONOUS) <= 0:
+        if initialize(self.lib) <= 0:
             raise RuntimeError("eSpeak NG did not start")
         self.lib.espeak_TextToPhonemes.restype = ctypes.c_char_p
         self.lib.espeak_TextToPhonemes.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_int, ctypes.c_int]
         self.set_language(language)
 
     def set_language(self, language: str) -> None:
-        name = (language or "en").replace("_", "-").lower()
-        if self.lib.espeak_SetVoiceByName(name.encode()) != 0:
-            self.lib.espeak_SetVoiceByName(name.split("-")[0].encode())
+        self.language = (language or "en").replace("_", "-").lower()
 
     def ipa(self, text: str) -> str:
+        with self.LOCK:
+            if self.lib.espeak_SetVoiceByName(self.language.encode()) != 0:
+                self.lib.espeak_SetVoiceByName(self.language.split("-")[0].encode())
+            return self._ipa(text)
+
+    def _ipa(self, text: str) -> str:
         buf = ctypes.create_string_buffer(text.encode("utf-8"))
         ptr = ctypes.c_void_p(ctypes.addressof(buf))
         chunks = []

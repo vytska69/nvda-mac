@@ -72,6 +72,7 @@ class EspeakSpeech(BaseSpeech):
             raise RuntimeError("eSpeak NG did not start")
         self.lib.espeak_Synth.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_uint, ctypes.c_int, ctypes.c_uint,
                                           ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+        self.params: dict[int, int] = {}
         self.marks: dict[str, Callable[[], None]] = {}
         self.samples: "collections.deque[bytes]" = collections.deque()
         self.pending = b""
@@ -79,7 +80,9 @@ class EspeakSpeech(BaseSpeech):
         self.generation = 0                      # bumped by cancel: older synthesis stops
         self.jobs: "queue.Queue" = queue.Queue()
         self._callback = SYNTH_CALLBACK(self._on_audio)
-        self.lib.espeak_SetSynthCallback(self._callback)
+        _keep.append(self._callback)
+        del _keep[:-4]
+        self.voice_name = "en"
         self.set_voice(voice)
         self.set_rate(rate)
         self.output = None
@@ -94,7 +97,14 @@ class EspeakSpeech(BaseSpeech):
             if generation != self.generation:
                 continue
             self._job = generation
-            self.lib.espeak_Synth(data, len(data) + 1, 0, POS_CHARACTER, 0, espeakCHARS_UTF8 | espeakSSML, None, None)
+            with LOCK:
+                # The phonemizer may have changed the voice or the callback since: set ours again.
+                self.lib.espeak_SetSynthCallback(self._callback)
+                self.lib.espeak_SetVoiceByName(self.voice_name.encode())
+                for param, value in self.params.items():
+                    self.lib.espeak_SetParameter(param, value, 0)
+                self.lib.espeak_Synth(data, len(data) + 1, 0, POS_CHARACTER, 0, espeakCHARS_UTF8 | espeakSSML,
+                                      None, None)
 
     def _on_audio(self, wav, count, events):
         """Called on NVDA's own synthesis thread (synchronous mode): keep the samples, note marks."""
@@ -144,23 +154,25 @@ class EspeakSpeech(BaseSpeech):
             return sum(len(x) for x in self.samples if isinstance(x, bytes)) // 2 + len(self.pending) // 2
 
     def set_voice(self, voice: Optional[str]) -> None:
-        name = (voice or "en").replace("_", "-").split("-")[0] if voice else "en"
-        self.lib.espeak_SetVoiceByName(name.encode())
+        self.voice_name = (voice or "en").replace("_", "-").split("-")[0] if voice else "en"
+
+    def _param(self, param: int, value: int) -> None:
+        self.params[param] = int(value)
 
     supported_settings = ("voice", "rate", "pitch", "volume")
 
     def set_pitch(self, value: int) -> None:
         self.pitch = value
-        self.lib.espeak_SetParameter(espeakPITCH, int(value), 0)
+        self._param(espeakPITCH, value)
 
     def set_volume(self, value: int) -> None:
         self.volume = value
-        self.lib.espeak_SetParameter(2, int(value), 0)         # espeakVOLUME
+        self._param(2, value)                                  # espeakVOLUME
 
     def set_rate(self, rate: Optional[float]) -> None:
         self.rate = rate
         wpm = int(80 + (rate if rate is not None else 0.5) * 370)     # 0..1 -> 80..450 words a minute
-        self.lib.espeak_SetParameter(espeakRATE, wpm, 0)
+        self._param(espeakRATE, wpm)
 
     def set_balance(self, side: str) -> None:
         if self.output is not None:
@@ -210,8 +222,23 @@ def data_path() -> Optional[bytes]:
     return bundle.root().encode() if bundle.path("espeak-ng-data") else None
 
 
-def initialize(lib, output: int, buffer_ms: int = 0) -> int:
-    """espeak_Initialize; returns the sample rate (or <= 0 on failure)."""
-    lib.espeak_Initialize.restype = ctypes.c_int
-    lib.espeak_Initialize.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
-    return lib.espeak_Initialize(output, buffer_ms, data_path(), 0)
+import threading as _threading
+
+# eSpeak NG is one library with global state, shared by the eSpeak synthesiser and NV Speech
+# Player's phonemizer: it is started once per process, and only one thread uses it at a time
+# (initializing it again, or phonemizing while it synthesises, crashes it).
+LOCK = _threading.RLock()
+_started: dict = {}
+_keep: list = []                 # callbacks eSpeak holds a pointer to stay alive
+
+
+def initialize(lib, output: int = AUDIO_OUTPUT_SYNCHRONOUS, buffer_ms: int = 100) -> int:
+    """espeak_Initialize, once per library; returns the sample rate (or <= 0 on failure)."""
+    with LOCK:
+        key = getattr(lib, "_name", id(lib))
+        if _started.get(key, 0) > 0:
+            return _started[key]
+        lib.espeak_Initialize.restype = ctypes.c_int
+        lib.espeak_Initialize.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        _started[key] = lib.espeak_Initialize(AUDIO_OUTPUT_SYNCHRONOUS, 100, data_path(), 0)
+        return _started[key]
