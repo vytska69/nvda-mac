@@ -59,8 +59,8 @@ def _plain_callback(observer, ref, name, refcon):
 
 
 def AppKit_NSApp():
-    from AppKit import NSApp
-    return NSApp
+    from AppKit import NSApplication
+    return NSApplication.sharedApplication()
 
 
 class Apps(NSObject):

@@ -417,7 +417,7 @@ class Dialog:
         _install_monitor()
         self.window.center()
         self.window.makeKeyAndOrderFront_(None)
-        AppKit.NSApp.activateIgnoringOtherApps_(True)
+        AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
         first = self.table if self.table is not None else self._first_control()
         if first is not None:
             self.window.makeFirstResponder_(first)
@@ -433,7 +433,7 @@ class Dialog:
 
 
 def _key_window_dialog() -> Optional[Dialog]:
-    key = AppKit.NSApp.keyWindow()
+    key = AppKit.NSApplication.sharedApplication().keyWindow()
     for dialog in _state["windows"]:
         if dialog.window == key:
             return dialog
@@ -461,7 +461,7 @@ def _install_monitor() -> None:
 def own_window_active() -> bool:
     """True while one of NVDA's own windows is in front (NVDA must not ask the Accessibility API
     about itself then)."""
-    return bool(_state["windows"]) and bool(AppKit.NSApp.isActive())
+    return bool(_state["windows"]) and bool(AppKit.NSApplication.sharedApplication().isActive())
 
 
 # The dialogs --------------------------------------------------------------------------------------
@@ -472,7 +472,7 @@ def open_settings(reader: Any, category: int = 0) -> Dialog:
         if getattr(dialog, "kind", "") == "settings":
             dialog.change_category(category - dialog.cat)
             dialog.window.makeKeyAndOrderFront_(None)
-            AppKit.NSApp.activateIgnoringOtherApps_(True)
+            AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
             return dialog
     # NVDA's title: "NVDA Settings: Speech (normal configuration)" (MultiCategorySettingsDialog).
     dialog = Dialog(_("NVDA Settings"), panels(reader), category,
@@ -567,7 +567,7 @@ def open_menu(reader: Any, tree: list) -> None:
     root = build(tree)
     target.root = root
     target.previous = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
-    AppKit.NSApp.activateIgnoringOtherApps_(True)
+    AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
     _say(f"NVDA {_('menu')}")
     target.performSelector_withObject_afterDelay_inModes_("highlightFirst:", None, 0.2, [AppKit.NSRunLoopCommonModes])
     root.popUpMenuPositioningItem_atLocation_inView_(None, AppKit.NSEvent.mouseLocation(), None)
