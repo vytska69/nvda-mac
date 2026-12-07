@@ -162,3 +162,68 @@ def _translate_all() -> None:
     _("&Synthesizer:"); _("&Save configuration"); _("E&xit"); _("Configuration saved")
     _("Automatic &Say All on page load"); _("&Pitch"); _("Capital pitch change percentage")
     _("User default"); _("on"); _("off")
+
+
+class InputGestures(Modal):
+    """NVDA's Input Gestures dialog, spoken: Up/Down through the commands and their keys, a letter
+    jumps, Enter then a key adds that key to the command, Delete removes the command's keys,
+    Escape closes (changes are saved to gestures.ini at once)."""
+
+    def __init__(self, say, reader: Any):
+        super().__init__(say)
+        self.reader = reader
+        self.commands = sorted({c for c in reader.gestures.values()} |
+                               {name[4:] for name in dir(reader) if name.startswith("cmd_")})
+        self.pos = 0
+        self.capturing = False
+        say(f"{_('Input Gestures')} {self._item()}")
+
+    def _keys(self, command: str) -> list[str]:
+        return sorted(g for g, c in self.reader.gestures.items() if c == command)
+
+    def _item(self) -> str:
+        command = self.commands[self.pos]
+        keys = ", ".join(k.replace("+", " ") for k in self._keys(command))
+        return f"{command.replace('_', ' ')}: {keys}"
+
+    def _save(self, command: str) -> None:
+        from . import config
+        bindings = config.load_gestures()
+        bindings[command] = self._keys(command)
+        config.save_gestures(bindings)
+
+    def handle(self, gesture: str, char: str) -> bool:
+        command = self.commands[self.pos]
+        if self.capturing:
+            self.capturing = False
+            if gesture in ("escape", ""):
+                self.say(_("Cancel").replace("&", ""))
+                return True
+            old = self.reader.gestures.get(gesture)
+            self.reader.gestures[gesture] = command
+            self._save(command)
+            if old and old != command:
+                self._save(old)
+            self.say(self._item())
+            return True
+        if gesture == "escape":
+            self.closed = True
+        elif gesture in ("downArrow", "upArrow"):
+            self.pos = max(0, min(len(self.commands) - 1, self.pos + (1 if gesture == "downArrow" else -1)))
+            self.say(self._item())
+        elif gesture == "enter":
+            self.capturing = True
+            self.say(_("Enter input gesture:"))
+        elif gesture in ("delete", "backspace"):
+            for g in self._keys(command):
+                del self.reader.gestures[g]
+            self._save(command)
+            self.say(f"{_label('&Remove')} {self._item()}")
+        elif len(char) == 1 and char.isprintable():
+            order = list(range(self.pos + 1, len(self.commands))) + list(range(0, self.pos + 1))
+            for k in order:
+                if self.commands[k].startswith(char.lower()):
+                    self.pos = k
+                    self.say(self._item())
+                    break
+        return True

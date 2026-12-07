@@ -789,6 +789,7 @@ class ScreenReader:
                     conf["braille"]["inputTable"], set_input_table,
                     lambda v: _("Automatic ({name})").format(name=_(louis.table_name(louis.default_input_table(
                         i18n.resolve(conf["general"]["language"]))))) if v == "auto" else _(louis.table_name(v))),
+            Action(_label("I&nput gestures..."), self._open_input_gestures),
             Action(_label("View &log"), self.cmd_view_log),
             Action(_label("&Speech viewer"), self.cmd_toggle_speech_viewer),
             Action(_label("&Braille viewer"), self.cmd_toggle_braille_viewer),
@@ -1013,6 +1014,10 @@ class ScreenReader:
                 lambda key: self.send_key and self.send_key(key),
                 lambda text: self.speech.speak(text, raw=True))
         return current
+
+    def _open_input_gestures(self):
+        from .modes import InputGestures
+        self.modal = InputGestures(self.say, self)
 
     def _open_store(self):
         from . import addonstore, i18n

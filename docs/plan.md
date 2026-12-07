@@ -8,7 +8,7 @@ live regions, the NVDA menu with settings, eSpeak NG, braille through BRLTTY, NV
 an app bundle, the review cursor, OCR (Vision), speech dictionaries, emoji names (CLDR), the
 Add-on Store, app modules, configuration profiles, gestures.ini, review modes (object, document,
 screen), formatting, clipboard and battery reports, input help, sleep mode, braille keys and routing,
-bulk attribute reads, NV Speech Player, liblouis braille tables, the add-on API's NVDAObjects, controlTypes, events and overlays, braille input, speech and braille viewers, add-on updates, browse mode following page changes.
+bulk attribute reads, NV Speech Player, liblouis braille tables, the add-on API's NVDAObjects, controlTypes, events and overlays, braille input, speech and braille viewers, add-on updates, browse mode following page changes, table headers, the input gestures dialog.
 
 Next, roughly in order:
 
@@ -20,7 +20,7 @@ Next, roughly in order:
 3. **Speech.** Synthesiser choice in the menu, rate boost, say all by sentence.
 4. **Braille.** NVDA's own
    display drivers for displays BRLTTY lacks.
-5. **Settings dialogs** as real windows, NVDA's input gestures dialog.
+5. **Settings dialogs** as real windows (the spoken menu and input gestures work now).
 6. **Add-ons**: textInfos, add-on updates, a wx stand-in for simple dialogs.
 
 Known limits of macOS: some of what VoiceOver uses is undocumented; a few apps expose their elements

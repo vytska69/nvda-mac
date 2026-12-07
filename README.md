@@ -162,7 +162,8 @@ Settings live in `~/Library/Application Support/nvda-mac/nvda.json`. NVDA+N › 
 profiles creates a profile for the current app; it switches on when that app becomes active and
 only stores what differs from the normal configuration (`profiles/<name>.json`).
 
-Keys can be remapped in `gestures.ini` (NVDA's format) next to it:
+Keys can be remapped with NVDA+N › Input gestures (Up/Down to a command, Enter, then press the new
+key; Delete removes its keys) or by hand in `gestures.ini` (NVDA's format) next to it:
 
 ```ini
 [commands]

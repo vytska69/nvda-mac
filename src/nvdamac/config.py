@@ -127,4 +127,17 @@ def load_gestures() -> dict[str, list[str]]:
     if not parser.has_section("commands"):
         return {}
     return {cmd: [g.strip() for g in value.split(",") if g.strip() and g.strip() != "none"]
-            for cmd, value in parser.items("commands")}
+            for cmd, value in parser.items("commands")}      # an empty list: the command has no keys
+
+
+def save_gestures(bindings: dict[str, list[str]]) -> None:
+    """Writes gestures.ini: [commands] command = kb:NVDA+shift+t, kb:... ("none" for no keys)."""
+    import configparser
+    parser = configparser.ConfigParser()
+    parser.optionxform = str
+    parser["commands"] = {cmd: ", ".join("kb:" + g.replace("nvda+", "NVDA+") for g in gestures) or "none"
+                          for cmd, gestures in sorted(bindings.items())}
+    target = gestures_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        parser.write(f)

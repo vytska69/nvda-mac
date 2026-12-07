@@ -702,3 +702,24 @@ def test_table_headers_are_reported_when_moving():
     buffer.table_move(1, 0)                              # Ann
     assert buffer.table_move(0, 1) == "Age column 2 30"
     assert buffer.table_move(1, 0) == "Bob row 3 41"
+
+
+def test_input_gestures_dialog_rebinds_and_saves(tmp_path, monkeypatch):
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    from nvdamac import config
+    from nvdamac.modes import InputGestures
+    r, speech = reader()
+    r.modal = InputGestures(r.say, r)
+    assert speech.spoken[-1].startswith("Input Gestures ")
+    r.handle_key("r", "r")
+    while not speech.spoken[-1].startswith("report time"):
+        r.handle_key("downArrow")
+    r.handle_key("enter")
+    assert speech.spoken[-1] == "Enter input gesture:"
+    r.handle_key("nvda+shift+t", "t")
+    assert "nvda shift t" in speech.spoken[-1] and r.gestures["nvda+shift+t"] == "report_time"
+    assert "kb:NVDA+shift+t" in config.gestures_path().read_text()
+    r.handle_key("escape")
+    assert r.modal is None
+    r2, speech2 = reader()
+    assert r2.gestures.get("nvda+shift+t") == "report_time"
