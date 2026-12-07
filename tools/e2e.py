@@ -9,7 +9,7 @@ import time
 
 import Quartz as Q
 
-KEYS = {"tab": 48, "down": 125, "up": 126, "escape": 53, "return": 36, "s": 1, "v": 9, "n": 45, "space": 49,
+KEYS = {"right": 124, "left": 123, "tab": 48, "down": 125, "up": 126, "escape": 53, "return": 36, "s": 1, "v": 9, "n": 45, "space": 49,
         "f18": 79}
 LOG = os.path.join(tempfile.mkdtemp(), "nvda.out")
 
@@ -55,6 +55,45 @@ def step(label, key, expect=None, wait=1.5, **mods):
     print(f"{'ok  ' if ok else 'FAIL'} {label:<38} -> {text}", flush=True)
     if not ok:
         failures.append(f"{label}: expected {expect!r}, NVDA said {text!r}")
+
+
+def dump_element(element, depth=0, budget=None):
+    budget = budget if budget is not None else [60]
+    if budget[0] <= 0 or depth > 5:
+        return
+    budget[0] -= 1
+    attrs = {a: element.get(a) for a in ("AXTitle", "AXDescription", "AXValue", "AXFilename", "AXEnabled",
+                                         "AXSelected", "AXFocused", "AXIdentifier", "AXHelp")}
+    attrs = {k: str(v)[:50] for k, v in attrs.items() if v not in (None, "")}
+    print(f"       {'  ' * depth}{element.role}/{element.subrole} {attrs}", flush=True)
+    for child in element.get("AXChildren") or []:
+        dump_element(child, depth + 1, budget)
+
+
+def finder_icon_view():
+    """Finder's icon view: each file must be read by its name."""
+    print("== Finder icon view", flush=True)
+    folder = tempfile.mkdtemp(prefix="NVDA test ")
+    for name in ("Apple.txt", "Banana report.txt", "Cherry notes.txt"):
+        open(os.path.join(folder, name), "w").write("x")
+    os.makedirs(os.path.join(folder, "Documents folder"))
+    subprocess.run(["open", folder])
+    time.sleep(3)
+    subprocess.run(["osascript", "-e", 'tell application "Finder" to set current view of front window to icon view',
+                    "-e", 'tell application "Finder" to activate'])
+    time.sleep(2)
+    step("right arrow (first icon)", "right", "Apple")
+    step("right arrow", "right", "Banana")
+    step("left arrow", "left", "Apple")
+    from nvdamac.ax import Element
+    focus = Element.system_wide().get("AXFocusedUIElement")
+    print("     focused element and what is inside it:", flush=True)
+    if focus is not None:
+        dump_element(focus)
+        for item in (focus.get("AXSelectedChildren") or [])[:1]:
+            print("     selected item:", flush=True)
+            dump_element(item)
+    subprocess.run(["osascript", "-e", 'tell application "Finder" to close every window'])
 
 
 def main():
@@ -110,6 +149,8 @@ def main():
     step("down", "down", "submenu")
     step("escape", "escape")
     step("escape", "escape")
+
+    finder_icon_view()
 
     alive = nvda.poll() is None
     print("NVDA still running:", alive, flush=True)
