@@ -183,6 +183,15 @@ class Element:
             "underline": bool(attrs.get("AXUnderline")),
         }
 
+    def bounds_for_range(self, start: int, length: int):
+        """(x, y, width, height) on screen of a range of text (the caret's character)."""
+        param = AS.AXValueCreate(AS.kAXValueCFRangeType, AS.CFRangeMake(start, max(length, 1)))
+        value = self.parameterized("AXBoundsForRange", param)
+        if value is None:
+            return None
+        ok, rect = AS.AXValueGetValue(value, AS.kAXValueCGRectType, None)
+        return (rect.origin.x, rect.origin.y, rect.size.width, rect.size.height) if ok else None
+
     def focus(self) -> bool:
         return self.set("AXFocused", True)
 

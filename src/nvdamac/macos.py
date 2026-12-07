@@ -278,6 +278,7 @@ def run(reader, use_keyboard=True):
     from . import system
     reader.system = system.MacSystem()
     reader.mouse_click, reader.mouse_move, reader.mouse_position = system.mouse_click, system.mouse_move, system.mouse_position
+    reader.mouse_button, reader.mouse_scroll = system.mouse_button, system.mouse_scroll
     apps.start()
     try:
         mouse = Mouse(reader)

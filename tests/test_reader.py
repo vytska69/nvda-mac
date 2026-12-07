@@ -1083,3 +1083,58 @@ def test_remote_access_leader_and_follower_through_a_relay(tmp_path, monkeypatch
     assert l_speech.spoken[-1] == "Controlling local computer"
     leader.cmd_remote_disconnect(); follower.cmd_remote_disconnect()
     relay.close()
+
+
+def test_rest_of_nvda_commands():
+    r, speech = reader()
+    # Formatting toggles, as NVDA's own
+    r.cmd_toggle_report_line_number()
+    assert speech.spoken[-1] == "report line numbers on" and r.conf["documentFormatting"]["reportLineNumber"]
+    r.cmd_toggle_report_headings()
+    assert speech.spoken[-1] == "report headings off"
+    # Flow navigation skips layout groups (simple review mode)
+    a, b = Fake("AXButton", AXTitle="A"), Fake("AXButton", AXTitle="B")
+    window = Fake("AXWindow", [Fake("AXGroup", [a]), Fake("AXGroup", [b])], AXTitle="W")
+    r.focus_changed(a)
+    r.cmd_navigator_next_in_flow()
+    assert speech.spoken[-1] == "B button"
+    r.cmd_navigator_previous_in_flow()
+    assert speech.spoken[-1] == "A button"
+    # Status line twice spells, three times copies
+    clip = []
+    r.set_clipboard = clip.append
+    status = Fake("AXGroup", [Fake("AXStaticText", AXValue="Ready")], subrole="AXApplicationStatus")
+    r.focus_changed(Fake("AXButton", AXTitle="OK", AXWindow=Fake("AXWindow", [status])))
+    for _ in range(3):
+        r.handle_key("nvda+shift+end")
+    assert clip == ["Ready"]
+    # Shortcut keys of menu items
+    r.focus_changed(Fake("AXMenuItem", AXTitle="Save", AXMenuItemCmdChar="S", AXMenuItemCmdModifiers=0))
+    r.cmd_report_focus_accelerator()
+    assert speech.spoken[-1] == "command S"
+    # Unicode normalization and automatic language switching
+    r.conf["speech"]["unicodeNormalization"] = True
+    r.say("ﬁle")
+    assert speech.spoken[-1] == "file"
+    page = Fake("AXWebArea", [Fake("AXGroup", [text("Bonjour")], AXLanguage="fr")])
+    r.focus_changed(page)
+    r.browse_top()
+    r.handle_key("downArrow"); r.handle_key("upArrow")
+    assert speech.languages[-1] == "fr"
+    # Sentences, table rows and columns
+    r.focus_changed(Fake("AXWebArea", [text("One two. Three four. Five.")]))
+    r.browse_top()
+    r.browse_next_sentence()
+    assert speech.spoken[-1] == "Three four."
+    root = table_page()
+    r.focus_changed(root)
+    r.browse_top(); r.buffer.quick_nav("t", True)
+    r.browse_last_row()
+    assert speech.spoken[-1] == "row 3 column 1 Bob"
+    r.browse_speak_row()
+    assert speech.spoken[-2:] == ["Bob", "41"]
+    # Braille tether and sound split cycles
+    r.handle_key("nvda+shift+t")
+    assert speech.spoken[-1] == "Braille tethered to focus"
+    r.handle_key("nvda+command+s")
+    assert speech.spoken[-1] == "Left"

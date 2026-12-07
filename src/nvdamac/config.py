@@ -146,7 +146,10 @@ def save_gestures(bindings: dict[str, list[str]]) -> None:
     import configparser
     parser = configparser.ConfigParser()
     parser.optionxform = str
-    parser["commands"] = {cmd: ", ".join("kb:" + g.replace("nvda+", "NVDA+") for g in gestures) or "none"
+    def spelled(g: str) -> str:
+        g = g[3:] if g.startswith("kb:") else g             # names read back from the file keep theirs
+        return "kb:" + (g.replace("nvda+", "NVDA+", 1) if g.startswith("nvda+") else g)
+    parser["commands"] = {cmd: ", ".join(spelled(g) for g in gestures) or "none"
                           for cmd, gestures in sorted(bindings.items())}
     target = gestures_path()
     target.parent.mkdir(parents=True, exist_ok=True)

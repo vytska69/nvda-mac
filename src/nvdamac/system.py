@@ -187,3 +187,18 @@ def mouse_click(x: float, y: float, right: bool = False) -> None:
                 else (Q.kCGEventLeftMouseDown, Q.kCGEventLeftMouseUp))
     for kind in (down, up):
         Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateMouseEvent(None, kind, (x, y), button))
+
+
+def mouse_button(x: float, y: float, right: bool, down: bool) -> None:
+    """Presses or releases a button (NVDA's mouse button lock)."""
+    import Quartz as Q
+    if right:
+        kind, button = (Q.kCGEventRightMouseDown if down else Q.kCGEventRightMouseUp), Q.kCGMouseButtonRight
+    else:
+        kind, button = (Q.kCGEventLeftMouseDown if down else Q.kCGEventLeftMouseUp), Q.kCGMouseButtonLeft
+    Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateMouseEvent(None, kind, (x, y), button))
+
+
+def mouse_scroll(dx: int, dy: int) -> None:
+    import Quartz as Q
+    Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateScrollWheelEvent(None, Q.kCGScrollEventUnitLine, 2, dy, dx))

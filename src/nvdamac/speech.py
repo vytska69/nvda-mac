@@ -82,7 +82,8 @@ class Speech(BaseSpeech):
         self.synth.setDelegate_(self.delegate)
 
     def speak(self, text: str, interrupt: bool = True, done: Optional[Callable[[], None]] = None,
-              started: Optional[Callable[[], None]] = None, raw: bool = False, pitch: Optional[float] = None) -> None:
+              started: Optional[Callable[[], None]] = None, raw: bool = False, pitch: Optional[float] = None,
+              language: Optional[str] = None) -> None:
         if not text or not self.enabled:
             return
         spoken = text if raw else self.prepare(text)
@@ -92,8 +93,12 @@ class Speech(BaseSpeech):
         if interrupt:
             self.cancel()
         utterance = self.AV.AVSpeechUtterance.speechUtteranceWithString_(spoken)
-        if self.voice is not None:
-            utterance.setVoice_(self.voice)
+        voice = self.voice
+        if language and (voice is None or not str(voice.language()).lower().startswith(language.lower()[:2])):
+            # Automatic language switching: text marked as another language gets that language's voice.
+            voice = self.AV.AVSpeechSynthesisVoice.voiceWithLanguage_(language.replace("_", "-")) or voice
+        if voice is not None:
+            utterance.setVoice_(voice)
         if self.rate is not None:
             utterance.setRate_(self.rate)
         if pitch is not None:
@@ -151,16 +156,19 @@ class LogSpeech(BaseSpeech):
     def __init__(self, symbol_level: str = "some", echo: bool = True):
         super().__init__(symbol_level)
         self.spoken: list[str] = []
+        self.languages: list = []
         self.echo = echo
 
     def speak(self, text: str, interrupt: bool = True, done: Optional[Callable[[], None]] = None,
-              started: Optional[Callable[[], None]] = None, raw: bool = False, pitch: Optional[float] = None) -> None:
+              started: Optional[Callable[[], None]] = None, raw: bool = False, pitch: Optional[float] = None,
+              language: Optional[str] = None) -> None:
         if not text or not self.enabled:
             return
         spoken = text if raw else self.prepare(text)
         if started:
             started()
         self.spoken.append(spoken)
+        self.languages.append(language)
         if self.echo:
             print(f"speak: {spoken}", flush=True)
         if done:

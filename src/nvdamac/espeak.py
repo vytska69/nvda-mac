@@ -86,7 +86,7 @@ class EspeakSpeech(BaseSpeech):
         wpm = int(80 + (rate if rate is not None else 0.5) * 370)     # 0..1 -> 80..450 words a minute
         self.lib.espeak_SetParameter(espeakRATE, wpm, 0)
 
-    def speak(self, text, interrupt=True, done=None, started=None, raw=False, pitch=None):
+    def speak(self, text, interrupt=True, done=None, started=None, raw=False, pitch=None, language=None):
         if not text or not self.enabled:
             return
         spoken = text if raw else self.prepare(text)
@@ -101,7 +101,8 @@ class EspeakSpeech(BaseSpeech):
             ssml = f'<mark name="{mark}"/>' + ssml
         if pitch:
             ssml = f'<prosody pitch="+{int((pitch - 1) * 100)}%">{ssml}</prosody>'
-        data = f"<speak>{ssml}</speak>".encode("utf-8")
+        lang = f' xml:lang="{escape(language.replace("_", "-"))}"' if language else ""
+        data = f"<speak{lang}>{ssml}</speak>".encode("utf-8")
         self.lib.espeak_Synth(data, len(data) + 1, 0, POS_CHARACTER, 0, espeakCHARS_UTF8 | espeakSSML, None, None)
 
     def cancel(self) -> None:

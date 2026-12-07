@@ -57,7 +57,7 @@ GLOBAL_GESTURES = {
     "nvda+j": "review_previous_word", "nvda+k": "review_current_word", "nvda+l": "review_next_word",
     "nvda+comma": "review_previous_character", "nvda+slash": "review_next_character",
     "nvda+pageUp": "review_mode_previous", "nvda+pageDown": "review_mode_next",
-    "nvda+f": "report_formatting",
+    "nvda+f": "report_formatting_pressed",
     "nvda+c": "report_clipboard",
     "nvda+shift+b": "report_battery",
     "nvda+shift+m": "menu_bar",
@@ -74,8 +74,8 @@ GLOBAL_GESTURES = {
     "nvda+rightBracket": "right_mouse_click",
     "nvda+command+m": "move_mouse_to_navigator",
     "nvda+command+n": "move_navigator_to_mouse",
-    "nvda+shift+end": "report_status_line",
-    "nvda+shift+k": "report_link_destination",
+    "nvda+shift+end": "report_status_line_pressed",
+    "nvda+shift+k": "report_link_destination_pressed",
     "nvda+x": "repeat_last_spoken",
     "nvda+f2": "pass_next_key",
     "nvda+5": "toggle_dynamic_content",
@@ -163,7 +163,10 @@ def _translate_all() -> None:
     ngettext("%d percent", "%d percent", 2)
 
 
-class ScreenReader:
+from .morecommands import MORE_GESTURES, MoreCommands  # noqa: E402
+
+
+class ScreenReader(MoreCommands):
     def __init__(self, speech: Any, conf: Optional[dict] = None, system: Any = None,
                  on_quit: Optional[Callable[[], None]] = None):
         from . import config
@@ -178,7 +181,7 @@ class ScreenReader:
         self.focus_mode = False          # in a web page: keys go to the page instead of browse mode
         self.last_key: Optional[str] = None
         self.selections: dict = {}       # text element -> (range, text) last seen
-        self.gestures = dict(GLOBAL_GESTURES)
+        self.gestures = {**GLOBAL_GESTURES, **MORE_GESTURES}
         self.browse_gestures = dict(BROWSE_GESTURES)
         self.modal = None                # elements list, find, menu
         self.last_find = ""
@@ -227,6 +230,9 @@ class ScreenReader:
         def speak(text, *args, **kwargs):
             for listener in self.speech_listeners:
                 listener(text)
+            if isinstance(text, str) and self.conf["speech"].get("unicodeNormalization"):
+                import unicodedata
+                text = unicodedata.normalize("NFKC", text)
             if text and not kwargs.get("raw") and isinstance(text, str):
                 self.last_spoken = text
             if self.speech_mode == "off":
@@ -1129,6 +1135,12 @@ class ScreenReader:
                               line_of=lambda i: element.line_text(i) or "", char_name=symbols.character)
         if speech:
             self.speech.speak(speech, raw=True)
+        if self.braille is not None and self.conf["braille"].get("tetherTo", "auto") != "review":
+            # The caret's line on the display, the caret shown with dots 7 and 8.
+            start = text.rfind("\n", 0, new[0]) + 1
+            end = text.find("\n", new[0])
+            line = text[start:end if end >= 0 else len(text)]
+            self.braille.show(line, cursor=new[0] - start if self.conf["braille"].get("showCursor", True) else None)
         self._report_format_changes(element)
 
     _last_format: Optional[dict] = None
@@ -1159,7 +1171,8 @@ class ScreenReader:
         self.app_name = (module or name).lower()
         if self.app_name in self.sleeping_apps:
             return
-        self._activate_profile(self.base_conf.get("profileTriggers", {}).get(self.app_name))
+        if not self._triggers_off:
+            self._activate_profile(self.base_conf.get("profileTriggers", {}).get(self.app_name))
         self.say(name)
         for app_name, plugin in self.plugins:
             if app_name == self.app_name and hasattr(plugin, "event_appModule_gainFocus"):
@@ -1273,7 +1286,13 @@ class ScreenReader:
     def _speak_line_text(self, text: str) -> None:
         self.review = None
         if text:
-            self.say(text)
+            language = self.line_language()
+            if language:
+                self.speech.speak(text, True, language=language)
+                if self.braille is not None:
+                    self.braille.show(text)
+            else:
+                self.say(text)
             self._sync_focus_navigator()
 
     def _sync_focus_navigator(self) -> None:
@@ -1958,6 +1977,8 @@ class ScreenReader:
             # Routing key: the caret to that cell's character, and activate what is there.
             line_start = self.buffer.starts[self.buffer.index]
             self.buffer.caret = min(line_start + self.braille.source_index(argument), len(self.buffer.text) - 1)
+            if self.conf["braille"].get("speakOnRouting"):
+                self.speech.speak_character(self.buffer.char())
             self.browse_activate()
 
     type_text: Optional[Callable[[str], None]] = None      # set by macos.run

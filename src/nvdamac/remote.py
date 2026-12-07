@@ -354,6 +354,8 @@ class RemoteSession:
             self.reader.say(_("Disconnected"))
         elif kind == "motd":
             self.reader.say(str(m.get("motd", "")), interrupt=False)
+        elif self.mode == LEADER and getattr(self, "muted", False) and kind in ("speak", "tone", "wave"):
+            return
         elif self.mode == LEADER:
             if kind == "speak":
                 self.reader.speech.speak(speech_text(m.get("sequence")), raw=False)

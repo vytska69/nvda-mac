@@ -110,7 +110,7 @@ NVDA+Shift+Space turns single letter navigation off and on.
 | NVDA+Tab | current focus |
 | NVDA+T | window title |
 | NVDA+F12 | time; twice: date |
-| NVDA+F | formatting at the caret (font, size, bold, italic, underline) |
+| NVDA+F | formatting at the caret; twice: shown as a document |
 | NVDA+C | clipboard text |
 | NVDA+Shift+B | battery |
 | NVDA+1 | input help: keys are named, not run |
@@ -142,8 +142,8 @@ NVDA+Shift+Space turns single letter navigation off and on.
 | NVDA+X | repeat the last thing spoken; twice: copy it |
 | NVDA+F2 | pass the next key through to the app |
 | NVDA+Shift+S | the selected text |
-| NVDA+Shift+End | status line |
-| NVDA+Shift+K | link destination |
+| NVDA+Shift+End | status line; twice spelled, three times copied |
+| NVDA+Shift+K | link destination; twice: shown as a document |
 | NVDA+B | read the whole window |
 | NVDA+[ / NVDA+] | left / right click at the mouse |
 | NVDA+Command+M / N | mouse to the navigator object / navigator object to the mouse |
@@ -168,6 +168,12 @@ NVDA+Shift+Space turns single letter navigation off and on.
 | NVDA+Shift+L | whole-screen overview (and back) |
 | NVDA+Shift+Y | what the magnifier follows: all, focus, mouse, navigator object |
 | NVDA+F11 | Remote Access: send the keyboard to the other computer / back |
+| NVDA+Command+[ / ] | lock / unlock the left / right mouse button (drag and drop) |
+| NVDA+Shift+Backspace | move the focus to the navigator object |
+| NVDA+Shift+T | braille tethered to focus, review, or automatically |
+| NVDA+Command+S | sound split: off, left, right |
+| NVDA+Command+C | save the configuration |
+| NVDA+Command+F3 | reload add-ons |
 | NVDA+F1 | developer info for the navigator object (in the log and as a document) |
 | NVDA+Q | quit |
 
@@ -202,6 +208,23 @@ updated in the background and the cursor stays on the same text. NVDA+F5 refresh
 
 Emoji and other Unicode symbols are read by name in every language, from the Unicode Consortium's
 CLDR data as NVDA does (nvaccess/nvda-cldr).
+
+### Every other NVDA command
+
+Every command of NVDA's that means something on a Mac is there, also those NVDA leaves without a key:
+each document formatting toggle (font, size, attributes, colours, alignment, spelling errors, line
+numbers and indentation, pages, tables, headers, cell coordinates, links, link type, graphics,
+comments, lists, headings, groupings, block quotes, landmarks, articles, frames, clickable, figures),
+automatic language switching (text marked as another language is read with its voice), Unicode
+normalization, simple review mode, object navigation in reading order, caret / focus / review
+locations, the shortcut key of the focus, mouse scrolling, the synth ring's first / last value and
+large steps, sentences, a table's first / last row and column and reading a row or column, layout
+tables, screen layout, long descriptions and details, expanding and collapsing, the review cursor's
+page, selection ends, symbol and start mark, the log mark, profile triggers on / off, the active
+profile, OCR language and automatic refresh, braille cursor, auto scroll and its rate, speak on
+routing and braille modifier keys (the next braille cell typed with Shift, Control, Option, Command
+or NVDA), the magnifier's edges, follow toggles and moving the mouse to the view, Remote Access mute,
+copy link and Control+Alt+Delete. NVDA+N › Input gestures binds any of them to a key.
 
 ### Synthesisers
 

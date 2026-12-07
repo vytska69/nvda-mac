@@ -8,7 +8,7 @@ live regions, the NVDA menu with settings, eSpeak NG, braille through BRLTTY, NV
 an app bundle, the review cursor, OCR (Vision), speech dictionaries, emoji names (CLDR), the
 Add-on Store, app modules, configuration profiles, gestures.ini, review modes (object, document,
 screen), formatting, clipboard and battery reports, input help, sleep mode, braille keys and routing,
-bulk attribute reads, NV Speech Player, liblouis braille tables, the add-on API's NVDAObjects, controlTypes, events and overlays, braille input, speech and braille viewers, add-on updates, browse mode following page changes, table headers, the input gestures dialog, document formatting, dictionary and symbol dialogs, the Python console, the magnifier, math, Remote Access, the settings window, sound split, the installer.
+bulk attribute reads, NV Speech Player, liblouis braille tables, the add-on API's NVDAObjects, controlTypes, events and overlays, braille input, speech and braille viewers, add-on updates, browse mode following page changes, table headers, the input gestures dialog, document formatting, dictionary and symbol dialogs, the Python console, the magnifier, math, Remote Access, the settings window, sound split, the installer, and the rest of NVDA's global and browse mode commands.
 
 Next, roughly in order:
 
@@ -30,6 +30,8 @@ Not ported, and why:
 - **Sound split** works for NV Speech Player (NVDA's speech on the left or right); eSpeak NG and the
   macOS voices play through their own audio and are not split yet.
 - **NVDA's own braille display drivers**: BRLTTY drives the displays on macOS instead.
+- Touch screen commands (Macs have no touch screens), NVDA's keyboard layout switch (laptop/desktop:
+  one layout here), the Windows display model test and the wx GUI inspection tool.
 - Windows-only parts have no meaning on a Mac: UIA, IA2, MSAA, Java Access Bridge, Office object
   models, the secure desktop and Control+Alt+Delete, touch screens, Windows OCR settings, the
   laptop/desktop keyboard layout switch (Macs have no numpad layout to switch from).

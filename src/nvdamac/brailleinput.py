@@ -20,6 +20,7 @@ class BrailleInput:
         self.contracted = louis.is_contracted(table)
         self.type_text, self.send_key, self.speak = type_text, send_key, speak
         self.cells: list[int] = []
+        self.modifiers: set = set()          # NVDA's braille modifier toggles: the next cell is a shortcut
 
     def _text(self, cells: list[int]) -> str:
         from . import louis
@@ -45,7 +46,11 @@ class BrailleInput:
             self.speak(self._text([dots]))
         else:
             text = self._text([dots])
-            if text:
+            if text and self.modifiers:
+                order = ("nvda", "control", "option", "command", "shift")
+                self.send_key("+".join([m for m in order if m in self.modifiers] + [text.lower()]))
+                self.modifiers = set()
+            elif text:
                 self.type_text(text)
 
     def flush(self) -> None:

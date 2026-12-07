@@ -255,7 +255,7 @@ class SpeechPlayerSpeech(BaseSpeech):
         self.rate = rate
         self.engine.set_rate_percent(100 * (rate if rate is not None else 0.5))
 
-    def speak(self, text, interrupt=True, done=None, started=None, raw=False, pitch=None):
+    def speak(self, text, interrupt=True, done=None, started=None, raw=False, pitch=None, language=None):
         if not text or not self.enabled:
             return
         spoken = text if raw else self.prepare(text)

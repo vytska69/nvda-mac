@@ -55,10 +55,17 @@ class Display:
         if on_key is not None:
             threading.Thread(target=self._read_keys, daemon=True).start()
 
-    def show(self, text: str) -> None:
-        """Shows a message from its start; the display's keys scroll through the rest."""
+    def show(self, text: str, cursor: Optional[int] = None) -> None:
+        """Shows a message from its start (or from the window holding the cursor); the display's
+        keys scroll through the rest. cursor: a text offset shown with dots 7 and 8, as NVDA."""
         self.text, self.offset = text, 0
         self.cells, self.positions = translate(self.table, text)
+        if cursor is not None and self.cells:
+            cell = next((i for i, p in enumerate(self.positions) if p >= cursor), len(self.cells) - 1)
+            if cell < len(self.cells):
+                self.cells = self.cells[:cell] + chr(ord(self.cells[cell]) | 0xC0) + self.cells[cell + 1:] \
+                    if 0x2800 <= ord(self.cells[cell]) <= 0x28FF else self.cells
+            self.offset = (cell // self.width) * self.width
         self._write()
 
     def _write(self) -> None:
