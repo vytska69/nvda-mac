@@ -1291,3 +1291,20 @@ def test_focus_on_a_page_reads_the_focused_control():
     r.focus_changed(page)
     assert speech.spoken[-1].startswith("About button")
     assert r.focus is about
+
+
+def test_f6_moves_between_the_parts_of_a_window():
+    """System Settings: F6 from the page goes to the sidebar, and back."""
+    about = Fake("AXButton", AXDescription="About")
+    rows = [Fake("AXRow", [Fake("AXCell", [text("General")])], AXIndex=0)]
+    outline = Fake("AXOutline", rows, AXDescription="Sidebar")
+    outline.attrs["AXRows"] = rows
+    side = Fake("AXGroup", [Fake("AXScrollArea", [outline])])
+    page = Fake("AXGroup", [Fake("AXScrollArea", [Fake("AXGroup", [about])])])
+    Fake("AXSplitGroup", [side, Fake("AXSplitter"), page])
+    r, speech = reader()
+    r.focus_changed(about)
+    r.handle_key("f6")
+    assert outline.attrs.get("AXFocused") is True and "Sidebar" in speech.spoken[-1]
+    r.handle_key("shift+f6")
+    assert about.attrs.get("AXFocused") is True and speech.spoken[-1].startswith("About button")

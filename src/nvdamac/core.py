@@ -107,6 +107,7 @@ GLOBAL_GESTURES = {
     "nvda+option+shift+upArrow": "magnifier_pan_to_top_edge",
     "nvda+option+shift+downArrow": "magnifier_pan_to_bottom_edge",
     "nvda+shift+i": "magnifier_cycle_filters", "nvda+shift+l": "magnifier_overview",
+    "f6": "next_pane", "shift+f6": "previous_pane",
     "nvda+option+s": "cycle_sound_split",
     "nvda+option+r": "remote_toggle_connection", "nvda+option+tab": "remote_toggle_control",
     "nvda+x": "repeat_last_spoken", "nvda+control+x": "copy_last_spoken",
@@ -224,6 +225,9 @@ FOCUS_CONTAINERS = ("AXGroup", "AXScrollArea", "AXSplitGroup", "AXLayoutArea", "
 def focused_descendant(element: Any, limit: int = 300) -> Any:
     """SwiftUI (System Settings and many apps) reports the focus on a whole page, a nameless group,
     while one control in it has the keyboard focus: that control is what NVDA reads."""
+    if element.role in ("AXOutline", "AXTable", "AXList"):
+        rows = element.get("AXSelectedRows") or element.get("AXSelectedChildren") or []
+        return rows[0] if rows else element         # a list with the focus: its selected item, as NVDA
     if element.role not in FOCUS_CONTAINERS or name_text(element):
         return element
     queue, seen = list(element.get("AXChildren") or []), 0
@@ -1170,6 +1174,54 @@ class ScreenReader(MoreCommands):
             else:
                 getattr(obj, "event_" + name, lambda: default())()
         call(0)
+
+    PANE_TARGETS = ("AXOutline", "AXTable", "AXList", "AXTextArea", "AXTextField", "AXWebArea", "AXBrowser")
+
+    def _move_pane(self, delta: int) -> None:
+        """F6 / Shift+F6, as in Windows apps: the focus goes to the next part of the window (System
+        Settings' sidebar and page, Finder's sidebar and files, Mail's mailboxes, list and message).
+        macOS apps have no such key, and Tab often stays inside one part."""
+        node, split, child = self.focus, None, None
+        for _depth in range(25):
+            if node is None:
+                break
+            parent = node.get("AXParent")
+            if parent is not None and parent.role == "AXSplitGroup":
+                split, child = parent, node
+                break
+            node = parent
+        if split is None:
+            from .keyboard import post_key
+            post_key("shift+f6" if delta < 0 else "f6")         # the app may have its own F6
+            return
+        panes = [c for c in split.get("AXChildren") or [] if c.role not in ("AXSplitter",)]
+        if child not in panes:
+            return
+        for step in range(1, len(panes)):
+            pane = panes[(panes.index(child) + delta * step) % len(panes)]
+            target = self._pane_target(pane)
+            if target is not None:
+                target.set("AXFocused", True)
+                self.focus_changed(target)
+                return
+
+    def _pane_target(self, pane: Any) -> Any:
+        queue, seen, buttons = [pane], 0, None
+        while queue and seen < 400:
+            node = queue.pop(0)
+            seen += 1
+            if node.role in self.PANE_TARGETS:
+                return node
+            if buttons is None and node.role in ("AXButton", "AXCheckBox", "AXPopUpButton"):
+                buttons = node
+            queue.extend(node.get("AXChildren") or [])
+        return buttons
+
+    def cmd_next_pane(self):
+        self._move_pane(1)
+
+    def cmd_previous_pane(self):
+        self._move_pane(-1)
 
     def selection_moved(self, container: Any, selected: list) -> None:
         """A list's, table's or sidebar's selection moved. Read the selected row when the focus is

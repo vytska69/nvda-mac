@@ -76,21 +76,12 @@ def main():
     time.sleep(2)
     for i in range(4):
         step(f"tab {i + 1}", "tab")
-    step("shift+tab", "tab", shift=True)
-    # To the sidebar: Shift+Tab until NVDA says a sidebar row or the sidebar.
-    for i in range(25):
-        mark = lines_count()
-        post("tab", shift=True)
-        time.sleep(1.2)
-        said, _ = spoken_since(mark)
-        print(f"     shift+tab -> {' | '.join(said)}", flush=True)
-        if any("tree view" in s for s in said):
-            break
-    for mods in ({"control": True, "shift": True}, {"control": True}):
-        step(f"{'+'.join(mods)}+tab: to the sidebar?", "tab", **mods)
+    KEYS["f6"] = 97
+    step("F6: to the sidebar", "f6", "tree view item")
     step("down in the sidebar", "down", "tree view item")
     step("down again", "down", "tree view item")
     step("up", "up", "tree view item")
+    step("F6: back to the page", "f6", "button")
     step("tab to the page", "tab")
     step("tab", "tab")
     step("tab", "tab")

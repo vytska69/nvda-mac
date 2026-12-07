@@ -67,6 +67,14 @@ class NVDASlider(AppKit.NSSlider):
         objc.super(NVDASlider, self).keyDown_(event)
 
 
+class NVDAPanel(AppKit.NSPanel):
+    def canBecomeKeyWindow(self):
+        return True
+
+    def canBecomeMainWindow(self):
+        return True
+
+
 class NVDADialogController(NSObject):
     """Target of every control of one dialog, the categories list's data source and the window's
     delegate. The Python side is a Dialog."""
@@ -119,12 +127,19 @@ class Dialog:
         self.done = False
         self.controller = NVDADialogController.alloc().init()
         self.controller.dialog = self
-        style = AppKit.NSWindowStyleMaskTitled | AppKit.NSWindowStyleMaskClosable
+        # A panel that takes the keyboard without making NVDA the active app: macOS 14 and later refuse
+        # to activate an app that the user did not click, but a non-activating panel still becomes the
+        # key window and gets every key (as Spotlight's).
+        style = (AppKit.NSWindowStyleMaskTitled | AppKit.NSWindowStyleMaskClosable |
+                 AppKit.NSWindowStyleMaskNonactivatingPanel)
         listed = len(panels) > 1
         width = self.WIDTH if listed else 420
         height = self.HEIGHT if listed else 160
-        self.window = AppKit.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
+        self.window = NVDAPanel.alloc().initWithContentRect_styleMask_backing_defer_(
             AppKit.NSMakeRect(0, 0, width, height), style, AppKit.NSBackingStoreBuffered, False)
+        self.window.setBecomesKeyOnlyIfNeeded_(False)
+        self.window.setHidesOnDeactivate_(False)
+        self.window.setLevel_(AppKit.NSFloatingWindowLevel)
         self.window.setReleasedWhenClosed_(False)
         self.window.setDelegate_(self.controller)
         content = self.window.contentView()
@@ -482,9 +497,9 @@ def _install_monitor() -> None:
 
 
 def own_window_active() -> bool:
-    """True while one of NVDA's own windows is in front (NVDA must not ask the Accessibility API
+    """True while one of NVDA's own windows has the keyboard (NVDA must not ask the Accessibility API
     about itself then)."""
-    return bool(_state["windows"]) and bool(AppKit.NSApplication.sharedApplication().isActive())
+    return any(d.window.isKeyWindow() for d in _state["windows"])
 
 
 # The dialogs --------------------------------------------------------------------------------------
@@ -592,10 +607,12 @@ def open_menu(reader: Any, tree: list) -> None:
     bring_to_front()
     _say(f"NVDA {_('menu')}")
     target.performSelector_withObject_afterDelay_inModes_("highlightFirst:", None, 0.2, [AppKit.NSRunLoopCommonModes])
-    # Beside the mouse pointer, not under it: an item under the pointer would be highlighted.
+    # Near the top left of the screen, away from the mouse pointer: an item under the pointer would be
+    # highlighted as the pointer moves.
     point = AppKit.NSEvent.mouseLocation()
     size = root.size()
     screen = AppKit.NSScreen.mainScreen().frame()
-    x = point.x + 12 if point.x + 12 + size.width < screen.size.width else point.x - size.width - 12
-    y = point.y - 12 if point.y - 12 - size.height > 0 else point.y + size.height + 12
+    x, y = 40, screen.size.height - 60
+    if x <= point.x <= x + size.width and y - size.height <= point.y <= y:
+        x = screen.size.width - size.width - 40
     root.popUpMenuPositioningItem_atLocation_inView_(None, (x, y), None)
