@@ -59,10 +59,21 @@ def main():
     from nvdamac import system
     print("=== keyboard navigation turned on while System Settings runs; before:", system.keyboard_navigation_on())
     time.sleep(1)
-    for key in ("tab", "tab", "tab", "tab", "shift+tab", "shift+tab"):
+    for key in ("tab", "tab"):
         keyboard.post_key(key)
         time.sleep(1.2)
         focus_report(key)
+    from Foundation import NSDistributedNotificationCenter
+    center = NSDistributedNotificationCenter.defaultCenter()
+    for name in ("com.apple.KeyboardUIModeDidChange", "AppleKeyboardUIModeDidChange",
+                 "com.apple.keyboard.fullKeyboardAccessChanged", "AppleNoRedisplayAppearancePreferenceChanged"):
+        center.postNotificationName_object_userInfo_deliverImmediately_(name, None, None, True)
+        time.sleep(1)
+        print("=== posted", name)
+        for key in ("tab", "tab"):
+            keyboard.post_key(key)
+            time.sleep(1.2)
+            focus_report(key)
     if "--dump" in sys.argv:
         for window in windows[:1]:
             dump(window)
