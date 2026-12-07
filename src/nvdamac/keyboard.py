@@ -1,0 +1,86 @@
+"""Key presses as NVDA gestures, NVDA's keyboardHandler.
+
+The NVDA key: Mac keyboards have no Insert, and Caps Lock cannot be held without toggling, so the
+default is Control+Option (VoiceOver's VO keys; VoiceOver itself must be off). `gesture_name` is
+plain Python so it can be tested off a Mac; `KeyboardTap` installs the CGEventTap.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Callable, Optional
+
+log = logging.getLogger(__name__)
+
+# CGEventFlags
+SHIFT, CONTROL, OPTION, COMMAND = 0x20000, 0x40000, 0x80000, 0x100000
+
+# macOS virtual key codes (kVK_*) -> NVDA key names.
+KEY_NAMES = {
+    0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v", 11: "b",
+    12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t", 18: "1", 19: "2", 20: "3", 21: "4",
+    22: "6", 23: "5", 25: "9", 26: "7", 28: "8", 29: "0", 31: "o", 32: "u", 34: "i", 35: "p",
+    37: "l", 38: "j", 40: "k", 45: "n", 46: "m",
+    36: "enter", 48: "tab", 49: "space", 51: "backspace", 53: "escape", 117: "delete",
+    115: "home", 119: "end", 116: "pageUp", 121: "pageDown",
+    123: "leftArrow", 124: "rightArrow", 125: "downArrow", 126: "upArrow",
+    122: "f1", 120: "f2", 99: "f3", 118: "f4", 96: "f5", 97: "f6", 98: "f7", 100: "f8",
+    101: "f9", 109: "f10", 103: "f11", 111: "f12",
+}
+CONTROL_KEYS = (59, 62)   # left and right Control: on its own it silences speech, as in NVDA
+
+NVDA_MODIFIER = CONTROL | OPTION
+
+
+def gesture_name(keycode: int, flags: int, nvda_modifier: int = NVDA_MODIFIER) -> Optional[str]:
+    """"nvda+shift+upArrow" for Control+Option+Shift+Up; None for keys without an NVDA name."""
+    key = KEY_NAMES.get(keycode)
+    if key is None:
+        return None
+    parts = []
+    if flags & nvda_modifier == nvda_modifier:
+        parts.append("nvda")
+        flags &= ~nvda_modifier
+    for mask, name in ((CONTROL, "control"), (OPTION, "option"), (COMMAND, "command"), (SHIFT, "shift")):
+        if flags & mask:
+            parts.append(name)
+    parts.append(key)
+    return "+".join(parts)
+
+
+class KeyboardTap:
+    """Sees every key press before the focused app; swallows those a command takes."""
+
+    def __init__(self, on_gesture: Callable[[str], bool], on_control: Callable[[], None]):
+        import Quartz as Q
+
+        self.Q = Q
+        self.on_gesture = on_gesture
+        self.on_control = on_control
+        mask = Q.CGEventMaskBit(Q.kCGEventKeyDown) | Q.CGEventMaskBit(Q.kCGEventFlagsChanged)
+        self.tap = Q.CGEventTapCreate(Q.kCGSessionEventTap, Q.kCGHeadInsertEventTap,
+                                      Q.kCGEventTapOptionDefault, mask, self._callback, None)
+        if self.tap is None:
+            raise PermissionError("cannot watch the keyboard: allow this app (or Terminal) in "
+                                  "System Settings > Privacy & Security > Accessibility and Input Monitoring")
+        source = Q.CFMachPortCreateRunLoopSource(None, self.tap, 0)
+        Q.CFRunLoopAddSource(Q.CFRunLoopGetCurrent(), source, Q.kCFRunLoopCommonModes)
+        Q.CGEventTapEnable(self.tap, True)
+
+    def _callback(self, proxy, event_type, event, refcon):
+        Q = self.Q
+        if event_type in (Q.kCGEventTapDisabledByTimeout, Q.kCGEventTapDisabledByUserInput):
+            Q.CGEventTapEnable(self.tap, True)          # macOS turns slow taps off; turn it back on
+            return event
+        keycode = Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode)
+        flags = Q.CGEventGetFlags(event)
+        if event_type == Q.kCGEventFlagsChanged:
+            if keycode in CONTROL_KEYS and flags & CONTROL:
+                self.on_control()
+            return event
+        gesture = gesture_name(keycode, flags)
+        try:
+            if gesture and self.on_gesture(gesture):
+                return None                              # handled: the app never sees it
+        except Exception:
+            log.exception("gesture %s failed", gesture)
+        return event

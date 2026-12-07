@@ -1,0 +1,115 @@
+"""Thin wrapper over the macOS Accessibility API (AXUIElement), the counterpart of NVDA's
+IAccessible/UIA layer.
+
+Everything that talks to ApplicationServices lives here, so the rest of the screen reader works on
+plain Python objects and can be tested off a Mac (tests pass fake elements with the same methods).
+"""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+try:  # macOS only; the import fails elsewhere, which the tests rely on not mattering.
+    import ApplicationServices as AS
+except ImportError:  # pragma: no cover - exercised only off macOS
+    AS = None
+
+# Attributes that make apps expose their whole tree to an assistive client that is not VoiceOver:
+# Chromium (Chrome, Edge, Brave, ...) waits for AXEnhancedUserInterface, Electron apps for
+# AXManualAccessibility (its documented switch for third-party screen readers).
+ENABLE_TREE_ATTRIBUTES = ("AXEnhancedUserInterface", "AXManualAccessibility")
+
+
+def trusted(prompt: bool = True) -> bool:
+    """Whether this process may use the Accessibility API; with prompt, macOS asks the user."""
+    options = {AS.kAXTrustedCheckOptionPrompt: bool(prompt)}
+    return bool(AS.AXIsProcessTrustedWithOptions(options))
+
+
+class Element:
+    """One accessibility element (a window, button, text field, ...) of some application."""
+
+    __slots__ = ("ref",)
+
+    def __init__(self, ref: Any):
+        self.ref = ref
+
+    @classmethod
+    def system_wide(cls) -> "Element":
+        return cls(AS.AXUIElementCreateSystemWide())
+
+    @classmethod
+    def application(cls, pid: int) -> "Element":
+        return cls(AS.AXUIElementCreateApplication(pid))
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Element) and bool(AS.CFEqual(self.ref, other.ref))
+
+    def __hash__(self) -> int:
+        return int(AS.CFHash(self.ref))
+
+    # Attributes ---------------------------------------------------------------------------
+    def get(self, attribute: str, default: Any = None) -> Any:
+        err, value = AS.AXUIElementCopyAttributeValue(self.ref, attribute, None)
+        if err != 0 or value is None:
+            return default
+        return _wrap(value)
+
+    def set(self, attribute: str, value: Any) -> bool:
+        return AS.AXUIElementSetAttributeValue(self.ref, attribute, value) == 0
+
+    def attribute_names(self) -> list[str]:
+        err, names = AS.AXUIElementCopyAttributeNames(self.ref, None)
+        return list(names) if err == 0 and names else []
+
+    def actions(self) -> list[str]:
+        err, names = AS.AXUIElementCopyActionNames(self.ref, None)
+        return list(names) if err == 0 and names else []
+
+    def perform(self, action: str = "AXPress") -> bool:
+        return AS.AXUIElementPerformAction(self.ref, action) == 0
+
+    def pid(self) -> Optional[int]:
+        err, pid = AS.AXUIElementGetPid(self.ref, None)
+        return pid if err == 0 else None
+
+    # Convenience used by the object model ---------------------------------------------------
+    @property
+    def role(self) -> str:
+        return self.get("AXRole", "") or ""
+
+    @property
+    def subrole(self) -> str:
+        return self.get("AXSubrole", "") or ""
+
+    @property
+    def parent(self) -> Optional["Element"]:
+        return self.get("AXParent")
+
+    @property
+    def children(self) -> list["Element"]:
+        return self.get("AXChildren", []) or []
+
+    def focused(self) -> Optional["Element"]:
+        """The focused element below this one (on the system-wide element: anywhere)."""
+        return self.get("AXFocusedUIElement")
+
+    def enable_full_tree(self) -> None:
+        """Ask an application element to expose everything, as it would for VoiceOver."""
+        for attribute in ENABLE_TREE_ATTRIBUTES:
+            self.set(attribute, True)
+
+
+def _wrap(value: Any) -> Any:
+    """AXUIElementRefs (also inside lists) become Elements; everything else is left alone."""
+    if AS is not None and _is_element(value):
+        return Element(value)
+    if isinstance(value, (list, tuple)) or type(value).__name__.startswith("__NSArray"):
+        return [_wrap(v) for v in value]
+    return value
+
+
+def _is_element(value: Any) -> bool:
+    try:
+        return AS.CFGetTypeID(value) == AS.AXUIElementGetTypeID()
+    except Exception:
+        return False
