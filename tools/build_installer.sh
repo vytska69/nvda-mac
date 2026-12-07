@@ -77,8 +77,13 @@ dmg_stage=build/dmg
 mkdir -p "$dmg_stage"
 cp -R "$app" "$dmg_stage/"
 ln -s /Applications "$dmg_stage/Applications"
-hdiutil create -volname "$name $version" -srcfolder "$dmg_stage" -ov -format UDZO \
-  "dist/NVDA-for-Mac-$version-$arch.dmg"
+# hdiutil sometimes fails with "Resource busy" on build machines: try again.
+for attempt in 1 2 3 4 5; do
+  if hdiutil create -volname "$name $version" -srcfolder "$dmg_stage" -ov -format UDZO \
+      "dist/NVDA-for-Mac-$version-$arch.dmg"; then break; fi
+  if [ "$attempt" = 5 ]; then exit 1; fi
+  sleep $((attempt * 5))
+done
 
 # .pkg: installs the app into /Applications.
 pkgbuild --component "$app" --install-location /Applications --identifier org.nvdamac.screenreader \

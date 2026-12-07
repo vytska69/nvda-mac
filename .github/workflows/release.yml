@@ -39,8 +39,8 @@ jobs:
 
   release:
     needs: build
-    # Publish whatever was built, even if one of the two Macs failed.
-    if: always() && needs.build.result != 'cancelled'
+    # Only when both Macs built: a half release must never replace the whole one.
+    if: needs.build.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
