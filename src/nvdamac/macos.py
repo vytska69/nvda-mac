@@ -330,7 +330,22 @@ def run(reader, use_keyboard=True):
         make_tap(True)
     from . import addonstore, ocr
 
+    asked_screen = {"done": False}
+
+    def need_screen_recording() -> None:
+        """OCR needs Screen Recording; it is asked for the first time OCR is used, not at start."""
+        from . import permissions
+        if permissions.screen_recording():
+            return
+        if not asked_screen["done"]:
+            asked_screen["done"] = True
+            permissions.request("screen")
+            reader.say(_("Text recognition needs Screen Recording. In System Settings, turn on NVDA for Mac "
+                         "under Screen Recording, then let macOS reopen NVDA for Mac."))
+        raise ValueError("no Screen Recording permission")
+
     def recognize(element):
+        need_screen_recording()
         frame = ocr.element_frame(element)
         window = element.get("AXWindow")
         if (frame is None or frame[2] * frame[3] < 100) and window is not None:

@@ -106,6 +106,8 @@ def _main(argv=None) -> int:
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--check-screen-recording", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--check-input-monitoring", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--check-accessibility", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--check-keyboard", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--probe-synth", help=argparse.SUPPRESS)
     ap.add_argument("--test-synths", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--self-test", action="store_true",
@@ -142,6 +144,14 @@ def _main(argv=None) -> int:
     if args.check_input_monitoring:
         from .permissions import input_monitoring
         print("yes" if input_monitoring() else "no")
+        return 0
+    if args.check_accessibility:
+        from .permissions import accessibility
+        print("yes" if accessibility() else "no")
+        return 0
+    if args.check_keyboard:
+        from .permissions import keyboard
+        print("yes" if keyboard() else "no")
         return 0
     if args.check_screen_recording:
         from .permissions import screen_recording

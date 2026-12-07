@@ -9,6 +9,8 @@ turn on, and waits; it takes the keyboard and Caps Lock only once all three are 
 from __future__ import annotations
 
 import logging
+import os
+import shlex
 import subprocess
 import sys
 import time
@@ -49,16 +51,35 @@ def _tap_works() -> bool:
     return True
 
 
-def input_monitoring_fresh() -> bool:
-    """Asks a new process (this same program) too, which sees a grant made after this one started."""
-    if input_monitoring():
-        return True
+def keyboard() -> bool:
+    """Whether NVDA's own kind of keyboard tap (one that can stop keys reaching the app) can be made.
+    That needs Accessibility, and on some macOS versions Input Monitoring as well."""
+    import Quartz as Q
     try:
-        exe = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "nvdamac"]
-        out = subprocess.run(exe + ["--check-input-monitoring"], capture_output=True, text=True, timeout=20)
-        return out.stdout.strip().endswith("yes")
+        tap = Q.CGEventTapCreate(Q.kCGSessionEventTap, Q.kCGHeadInsertEventTap, Q.kCGEventTapOptionDefault,
+                                 Q.CGEventMaskBit(Q.kCGEventKeyDown), lambda *a: a[2], None)
     except Exception:
         return False
+    if tap is None:
+        return False
+    Q.CGEventTapEnable(tap, False)
+    return True
+
+
+def _fresh(flag: str) -> bool:
+    """Asks a new process (this same program): macOS often tells a running process about a permission
+    only after it restarts."""
+    try:
+        exe = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "nvdamac"]
+        out = subprocess.run(exe + [flag], capture_output=True, text=True, timeout=20)
+        return out.stdout.strip().endswith("yes")
+    except Exception:
+        log.debug("fresh check %s", flag, exc_info=True)
+        return False
+
+
+def input_monitoring_fresh() -> bool:
+    return input_monitoring() or _fresh("--check-input-monitoring")
 
 
 def screen_recording() -> bool:
@@ -70,15 +91,50 @@ def screen_recording() -> bool:
 
 
 def screen_recording_fresh() -> bool:
-    """Screen Recording is often seen only by a new process; ask one (this same program)."""
-    if screen_recording():
-        return True
+    return screen_recording() or _fresh("--check-screen-recording")
+
+
+def bundle_id() -> str:
     try:
-        exe = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "nvdamac"]
-        out = subprocess.run(exe + ["--check-screen-recording"], capture_output=True, text=True, timeout=20)
-        return out.stdout.strip().endswith("yes")
+        from Foundation import NSBundle
+        return str(NSBundle.mainBundle().bundleIdentifier() or "")
     except Exception:
-        return False
+        return ""
+
+
+TCC_SERVICES = {"accessibility": "Accessibility", "input": "ListenEvent", "screen": "ScreenCapture"}
+
+
+def forget_old_builds(kind: str) -> None:
+    """Every NVDA for Mac build is a new app to macOS, but System Settings shows one "NVDA for Mac":
+    turning on an old build's switch does nothing for this one. NVDA's own old entries are removed
+    (tccutil, no password needed) so the switch the user turns on is this build's."""
+    ident = bundle_id()
+    if not ident or not getattr(sys, "frozen", False):
+        return
+    out = subprocess.run(["tccutil", "reset", TCC_SERVICES[kind], ident], capture_output=True, text=True)
+    log.warning("tccutil reset %s %s: %s %s", TCC_SERVICES[kind], ident, out.returncode, out.stderr.strip())
+
+
+def relaunch() -> None:
+    """Starts this app again and quits: the new process sees the permission this one cannot."""
+    path = app_path()
+    marker = os.path.expanduser("~/Library/Caches/nvda-mac-relaunched")
+    try:
+        if time.time() - os.path.getmtime(marker) < 60:
+            log.warning("restarted a moment ago already: not again")
+            return
+    except OSError:
+        pass
+    if path.endswith(".app"):
+        try:
+            os.makedirs(os.path.dirname(marker), exist_ok=True)
+            open(marker, "w").close()
+        except OSError:
+            pass
+        log.warning("permission seen only by a new process: restarting %s", path)
+        subprocess.Popen(["/bin/sh", "-c", f"sleep 1; open -n {shlex.quote(path)}"], start_new_session=True)
+        os._exit(0)
 
 
 def request(kind: str) -> None:
@@ -182,25 +238,35 @@ def wait_for_all(speak: Callable[[str], None], pump: Callable[[float], None], _:
                     "Mac, choose that."),
     }
     started_voiceover = False
-    todo = missing()
-    if not todo:
+    checks = {"accessibility": (accessibility, "--check-accessibility"), "input": (keyboard, "--check-keyboard")}
+    if all(check() for check, _flag in checks.values()):
         return False
     if use_voiceover and not voiceover_running():
         start_voiceover()                 # NVDA cannot read System Settings yet; VoiceOver can
         started_voiceover = True
     speak(_("NVDA for Mac will start when it has the permissions it needs. VoiceOver reads System "
             "Settings until then."))
-    for kind in ("accessibility", "input", "screen"):
-        check = {"accessibility": accessibility, "input": input_monitoring_fresh, "screen": screen_recording_fresh}[kind]
+    # Only what NVDA cannot work without is waited for: Accessibility (reading apps) and the keyboard.
+    # Screen Recording (OCR, the magnifier) is asked for when one of those is first used.
+    for kind, (check, flag) in checks.items():
         if check():
             continue
+        if _fresh(flag):
+            relaunch()                    # already allowed; this process just is not told
+        forget_old_builds(kind)
         request(kind)
         log.warning("waiting for the %s permission", kind)
-        last = 0.0
+        last, waited = 0.0, 0
         while not check():
             if time.monotonic() - last > 45:
                 last = time.monotonic()
                 speak(messages[kind])
-            pump(1.0 if kind == "accessibility" else 3.0)
+            pump(2.0)
+            waited += 1
+            if waited % 2 == 0 and _fresh(flag):
+                # Allowed, but this process is not told: a new one is.
+                speak(_("Allowed. NVDA for Mac restarts."))
+                pump(1.5)
+                relaunch()
         log.info("%s permission allowed", kind)
     return started_voiceover
