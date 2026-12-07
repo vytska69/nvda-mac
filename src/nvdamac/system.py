@@ -199,7 +199,25 @@ def keyboard_navigation_on() -> Optional[int]:
     before = keyboard_ui_mode()
     if not before or not int(before) & 2:
         set_keyboard_ui_mode(2)
+        refresh_frontmost()
     return before
+
+
+def refresh_frontmost() -> None:
+    """Running apps read keyboard navigation again when they are activated: switch to Finder and back
+    to the app in front (the others catch up when the user switches to them)."""
+    try:
+        import time
+        from AppKit import NSRunningApplication, NSWorkspace
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        finder = NSRunningApplication.runningApplicationsWithBundleIdentifier_("com.apple.finder")
+        if front is None or not finder or front.bundleIdentifier() == "com.apple.finder":
+            return
+        finder[0].activateWithOptions_(0)
+        time.sleep(0.4)
+        front.activateWithOptions_(0)
+    except Exception:
+        log.debug("refresh frontmost", exc_info=True)
 
 
 # Mouse ------------------------------------------------------------------------------------------

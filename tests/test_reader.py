@@ -1274,3 +1274,15 @@ def test_sidebar_selection_is_followed():
     other = Fake("AXOutline", [Fake("AXRow", [Fake("AXCell", [text("Elsewhere")])])])
     r.selection_moved(other, other.attrs["AXChildren"])
     assert "Elsewhere" not in speech.spoken[-1]
+
+
+def test_focus_on_a_page_reads_the_focused_control():
+    """SwiftUI reports focus on a nameless page group; the focused button inside is what is read."""
+    about = Fake("AXButton", AXDescription="About", AXFocused=True)
+    page = Fake("AXGroup", [Fake("AXScrollArea", [Fake("AXGroup", [text("General")]),
+                                                  Fake("AXGroup", [about, Fake("AXButton", AXDescription="Storage")])])],
+                subrole="AXHostingView", AXFocused=True)
+    r, speech = reader()
+    r.focus_changed(page)
+    assert speech.spoken[-1].startswith("About button")
+    assert r.focus is about

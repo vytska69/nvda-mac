@@ -64,41 +64,15 @@ def main():
     app.enable_full_tree()
     windows = app.get("AXWindows") or []
     print("windows:", len(windows))
-    focus_report("open")
-    for key in ("tab", "tab", "tab"):
-        keyboard.post_key(key)
-        time.sleep(1.2)
-        focus_report(key)
     from nvdamac import system
-    print("=== keyboard navigation turned on while System Settings runs; before:", system.keyboard_navigation_on())
-    time.sleep(1)
-    for key in ("tab", "tab"):
-        keyboard.post_key(key)
-        time.sleep(1.2)
-        focus_report(key)
-    from Foundation import NSDistributedNotificationCenter
-    NSDistributedNotificationCenter.defaultCenter().postNotificationName_object_userInfo_deliverImmediately_(
-        "com.apple.KeyboardUIModeDidChange", None, None, True)
-    finder = NSRunningApplication.runningApplicationsWithBundleIdentifier_("com.apple.finder")
-    if finder:
-        finder[0].activateWithOptions_(0)
-        time.sleep(1.5)
-    apps[0].activateWithOptions_(0)
+    from nvdamac.core import focused_descendant
+    print("=== NVDA turns keyboard navigation on; before:", system.keyboard_navigation_on())
     time.sleep(1.5)
-    print("=== after switching apps away and back")
-    for key in ("tab", "tab", "tab"):
+    for key in ("tab", "tab", "tab", "tab", "tab", "shift+tab", "shift+tab"):
         keyboard.post_key(key)
         time.sleep(1.2)
-        focus_report(key)
-    subprocess.run(["osascript", "-e", 'tell application "System Settings" to quit'])
-    time.sleep(3)
-    subprocess.run(["open", "-b", "com.apple.systempreferences"])
-    time.sleep(6)
-    print("=== after reopening System Settings")
-    for key in ("tab", "tab", "tab"):
-        keyboard.post_key(key)
-        time.sleep(1.2)
-        focus_report(key)
+        focus = Element.system_wide().get("AXFocusedUIElement")
+        print(f"--- NVDA says after {key}:", object_speech(focused_descendant(focus)) if focus is not None else None)
     if "--dump" in sys.argv:
         for window in windows[:1]:
             dump(window)

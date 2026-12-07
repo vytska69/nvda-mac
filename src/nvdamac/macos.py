@@ -421,9 +421,19 @@ def run(reader, use_keyboard=True):
     system_wide = Element.system_wide()
     last_seen = {"focus": None}
 
-    def poll_focus():
+    def poll_focus(deep: bool = False):
         try:
             focus = system_wide.get("AXFocusedUIElement")
+            if deep and focus is not None:
+                # After a key: the focus may have moved inside a page that keeps reporting itself.
+                from .core import FOCUS_CONTAINERS, focused_descendant
+                if focus.role in FOCUS_CONTAINERS:
+                    inner = focused_descendant(focus)
+                    current = reader.focus
+                    if inner is not focus and not (current is not None and inner == current):
+                        last_seen["focus"] = focus
+                        reader.focus_changed(inner)
+                        return
             if focus is not None and focus.role in ("AXOutline", "AXTable", "AXList"):
                 # A list that keeps the focus while its selection moves (System Settings' sidebar):
                 # follow the selected row even when no notification comes.

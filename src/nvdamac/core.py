@@ -218,6 +218,24 @@ LABELS = {
 }
 
 
+FOCUS_CONTAINERS = ("AXGroup", "AXScrollArea", "AXSplitGroup", "AXLayoutArea", "AXUnknown")
+
+
+def focused_descendant(element: Any, limit: int = 300) -> Any:
+    """SwiftUI (System Settings and many apps) reports the focus on a whole page, a nameless group,
+    while one control in it has the keyboard focus: that control is what NVDA reads."""
+    if element.role not in FOCUS_CONTAINERS or name_text(element):
+        return element
+    queue, seen = list(element.get("AXChildren") or []), 0
+    while queue and seen < limit:
+        node = queue.pop(0)
+        seen += 1
+        if node.get("AXFocused") is True:
+            return focused_descendant(node, limit - seen) if node.role in FOCUS_CONTAINERS else node
+        queue.extend(node.get("AXChildren") or [])
+    return element
+
+
 class ScreenReader(MoreCommands):
     def __init__(self, speech: Any, conf: Optional[dict] = None, system: Any = None,
                  on_quit: Optional[Callable[[], None]] = None):
@@ -1174,6 +1192,7 @@ class ScreenReader(MoreCommands):
     def focus_changed(self, element: Any) -> None:
         if element is None or self.app_name in self.sleeping_apps:
             return
+        element = focused_descendant(element)
         self._run_event("gainFocus", element, lambda: self._default_focus(element))
 
     def _default_focus(self, element: Any) -> None:
@@ -1463,7 +1482,7 @@ class ScreenReader(MoreCommands):
 
         self._echo(gesture, char)
         if self.poll_focus is not None and self.call_later is not None:
-            self.call_later(0.12, self.poll_focus)        # the key may move the focus where nothing reports it
+            self.call_later(0.12, lambda: self.poll_focus(True))        # the key may move the focus where nothing reports it
         return False
 
     def handle_gesture(self, gesture: str) -> bool:
@@ -2512,7 +2531,7 @@ class ScreenReader(MoreCommands):
 
     # Mouse and app notifications --------------------------------------------------------------------
     caps_lock_on: Optional[Callable[[], bool]] = None        # set by macos.run
-    poll_focus: Optional[Callable[[], None]] = None
+    poll_focus: Optional[Callable[..., None]] = None
 
     MOUSE_UNITS = ("character", "word", "line", "paragraph")
 
