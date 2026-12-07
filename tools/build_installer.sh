@@ -13,7 +13,7 @@ python=${PYTHON:-python3}
 arch=$(uname -m)
 version=$("$python" -c "import nvdamac; print(nvdamac.__version__)")
 name="NVDA for Mac"
-stage=build/stage
+stage="$here/build/stage"
 rm -rf build dist
 mkdir -p "$stage/louis/liblouis"
 
@@ -43,7 +43,7 @@ EOF
   --add-data "$data_dir:espeak-ng-data" \
   --add-data "$stage/louis:liblouis-data" \
   --distpath dist --workpath build/pyinstaller --specpath build \
-  build/launcher.py
+  "$here/build/launcher.py"
 
 app="dist/$name.app"
 plist="$app/Contents/Info.plist"

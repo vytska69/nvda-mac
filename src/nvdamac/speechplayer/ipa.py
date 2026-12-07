@@ -17,7 +17,7 @@ import itertools
 import codecs
 from . import frame as speechPlayer
 
-dataPath=os.path.join(os.path.dirname(__file__),'data.py')
+dataPath=os.path.join(os.path.dirname(__file__),'phonemes.txt')
 
 import ast
 data=ast.literal_eval(codecs.open(dataPath,'r','utf8').read())
