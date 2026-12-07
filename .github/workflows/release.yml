@@ -63,7 +63,12 @@ jobs:
           Then allow it in System Settings > Privacy & Security > Accessibility and Input Monitoring.
           *-arm64: Apple silicon (M1 and later). *-x86_64: Intel Macs."
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            gh release create "$GITHUB_REF_NAME" $files --title "NVDA for Mac ${GITHUB_REF_NAME#v}" --notes "$notes"
+            if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+              gh release edit "$GITHUB_REF_NAME" --title "NVDA for Mac ${GITHUB_REF_NAME#v}" --notes "$notes"
+              gh release upload "$GITHUB_REF_NAME" $files --clobber
+            else
+              gh release create "$GITHUB_REF_NAME" $files --title "NVDA for Mac ${GITHUB_REF_NAME#v}" --notes "$notes"
+            fi
           else
             gh release delete latest --cleanup-tag --yes 2>/dev/null || true
             gh release create latest $files --prerelease --target "$GITHUB_SHA" \
