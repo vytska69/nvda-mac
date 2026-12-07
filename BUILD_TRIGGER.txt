@@ -1,0 +1,3 @@
+Repository change marker.
+
+This file is intentionally separate from the application source and build configuration.
