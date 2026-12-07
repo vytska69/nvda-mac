@@ -897,3 +897,35 @@ def test_actions_menu_with_custom_actions():
     assert speech.spoken[-1] == "Actions press 1 of 2"
     r.handle_key("downArrow"); r.handle_key("enter")
     assert done and done[0].startswith("Name:Archive")
+
+
+def test_browse_paragraphs_containers_selection_and_copy():
+    r, speech = reader()
+    root = Fake("AXWebArea", [
+        Fake("AXList", [Fake("AXLink", [text(t)]) for t in ("Home", "News", "Contact")]),
+        Fake("AXGroup", [text("Welcome to our small shop of things.")]),
+        Fake("AXGroup", [Fake("AXLink", [text("More")])]),
+        Fake("AXGroup", [text("Opening hours are nine to five.")]),
+    ])
+    r.focus_changed(root)
+    r.handle_key("p")
+    assert speech.spoken[-1].endswith("Welcome to our small shop of things.")
+    r.handle_key("n")
+    assert speech.spoken[-1] == "Opening hours are nine to five."
+    r.browse_top()
+    r.handle_key("comma")
+    assert "Welcome" in speech.spoken[-1]                  # past the end of the list of links
+    r.handle_key("shift+comma")
+    assert speech.spoken[-1] == "No previous" or "Home" in speech.spoken[-1]
+    r.browse_top(); r.handle_key("downArrow"); r.handle_key("downArrow"); r.handle_key("downArrow")
+    clip = []
+    r.set_clipboard = clip.append
+    r.handle_key("shift+rightArrow"); r.handle_key("shift+option+rightArrow")
+    r.handle_key("command+c")
+    assert [c.strip() for c in clip] == ["Welcome"] and speech.spoken[-1] == "Copied to clipboard"
+    r.handle_key("rightArrow")
+    r.handle_key("command+c")
+    assert speech.spoken[-1] == "No selection"
+    r.handle_key("nvda+shift+space")
+    assert speech.spoken[-1] == "Single letter navigation off"
+    assert r.handle_key("h") and speech.spoken[-1] == "Single letter navigation off"

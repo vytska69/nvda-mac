@@ -96,6 +96,7 @@ GLOBAL_GESTURES = {
     "nvda+b": "speak_foreground",
     "nvda+f1": "navigator_dev_info",
     "nvda+command+space": "actions_menu",
+    "nvda+shift+space": "toggle_single_letter_nav",
 }
 
 REVIEW_MODES = ("object", "document", "screen")
@@ -111,6 +112,13 @@ BROWSE_GESTURES = {
     "home": "line_start", "end": "line_end",
     "command+leftArrow": "line_start", "command+rightArrow": "line_end",
     "pageDown": "page_down", "pageUp": "page_up",
+    "option+downArrow": "next_line", "option+upArrow": "previous_line",        # paragraphs
+    "comma": "past_container", "shift+comma": "container_start",
+    "shift+rightArrow": "select_next_char", "shift+leftArrow": "select_previous_char",
+    "shift+downArrow": "select_next_line", "shift+upArrow": "select_previous_line",
+    "shift+option+rightArrow": "select_next_word", "shift+option+leftArrow": "select_previous_word",
+    "shift+end": "select_line_end", "shift+home": "select_line_start",
+    "command+a": "select_all", "command+c": "copy",
     "enter": "activate", "space": "activate",
     "escape": "stop",
 }
@@ -897,11 +905,14 @@ class ScreenReader:
         command = self.browse_gestures.get(gesture)
         if command:
             self.speech.cancel()
+            if not command.startswith("select") and command != "copy":
+                self.buffer.anchor = None
             getattr(self, "browse_" + command)()
             return True
         parts = gesture.split("+")
         key, modifiers = parts[-1], parts[:-1]
-        if key in QUICK_NAV and modifiers in ([], ["shift"]):
+        self.buffer.anchor = None
+        if key in QUICK_NAV and modifiers in ([], ["shift"]) and self.single_letter_nav:
             self.speech.cancel()
             self._speak_line_text(self.buffer.quick_nav(key, forward=not modifiers))
             return True
@@ -1004,6 +1015,55 @@ class ScreenReader:
             return
         if not element.perform("AXPress") and hasattr(element, "focus"):
             element.focus()
+
+    single_letter_nav = True
+
+    def cmd_toggle_single_letter_nav(self):
+        self.single_letter_nav = not self.single_letter_nav
+        self.say(_("Single letter navigation on") if self.single_letter_nav else _("Single letter navigation off"))
+
+    def browse_past_container(self):
+        result = self.buffer.container_move(True)
+        self._speak_line_text(result) if result else self.say(_("No next"))
+
+    def browse_container_start(self):
+        result = self.buffer.container_move(False)
+        self._speak_line_text(result) if result else self.say(_("No previous"))
+
+    def _select(self, move):
+        changed = self.buffer.select(move)
+        if changed.strip():
+            self.speech.speak(_("selected %s") % changed.replace("\n", " "), raw=False)
+        elif changed:
+            self.speech.speak_character(changed[0])
+
+    def browse_select_next_char(self): self._select(self.buffer.next_char)
+    def browse_select_previous_char(self): self._select(self.buffer.previous_char)
+    def browse_select_next_line(self): self._select(self.buffer.next_line)
+    def browse_select_previous_line(self): self._select(self.buffer.previous_line)
+    def browse_select_next_word(self): self._select(self.buffer.next_word)
+    def browse_select_previous_word(self): self._select(self.buffer.previous_word)
+
+    def browse_select_line_end(self):
+        b = self.buffer
+        self._select(lambda: setattr(b, "caret", b.starts[b.index] + len(b.current.text)))
+
+    def browse_select_line_start(self):
+        b = self.buffer
+        self._select(lambda: setattr(b, "caret", b.starts[b.index]))
+
+    def browse_select_all(self):
+        text = self.buffer.select_all()
+        self.say(_("selected %s") % (text[:200] + ("…" if len(text) > 200 else "")))
+
+    def browse_copy(self):
+        text = self.buffer.selected_text()
+        if not text:
+            self.say(_("No selection"))
+            return
+        if self.set_clipboard:
+            self.set_clipboard(text)
+        self.say(_("Copied to clipboard"))
 
     def browse_stop(self):
         self.speech.cancel()

@@ -91,6 +91,11 @@ The NVDA key is **Control+Option**. Browse mode needs no NVDA key: it is the arr
 Shift with any quick navigation key goes backwards. A page that finishes loading is read from the
 top (say all), as NVDA does.
 
+Also in browse mode, as NVDA: N / P (text after a block of links, text paragraph), Option+Up/Down
+(paragraphs), comma / Shift+comma (past the end / to the start of a list, table or landmark),
+Shift+arrows, Shift+Option+arrows, Shift+Home/End and Command+A select, Command+C copies;
+NVDA+Shift+Space turns single letter navigation off and on.
+
 ### Everywhere
 
 | Key | |

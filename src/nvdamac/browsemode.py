@@ -52,7 +52,10 @@ QUICK_NAV = {
     "m": ("frame", "no next frame", "no previous frame"),
     "q": ("blockQuote", "no next block quote", "no previous block quote"),
     "o": ("embeddedObject", "no next embedded object", "no previous embedded object"),
+    "n": ("notLinkBlock", "no more text after a block of links", "no more text before a block of links"),
+    "p": ("textParagraph", "no next text paragraph", "no previous text paragraph"),
 }
+CONTROL_KINDS = {"link", "formField", "button", "edit", "comboBox", "checkBox", "radioButton", "graphic"}
 for _level in range(1, 7):
     QUICK_NAV[str(_level)] = (f"heading{_level}", "No next heading at level {i}", "No previous heading at level {i}")
 
@@ -469,8 +472,28 @@ class Buffer:
                 for seg in reversed(self.lines[i].segments):
                     yield i, seg
 
+    def _is_text(self, i: int) -> bool:
+        line = self.lines[i]
+        return bool(line.text.strip()) and not (line.kinds & CONTROL_KINDS) and "heading" not in line.kinds
+
+    def _line_search(self, forward: bool, match) -> Optional[int]:
+        indexes = range(self.index + 1, len(self.lines)) if forward else range(self.index - 1, -1, -1)
+        return next((i for i in indexes if match(i)), None)
+
     def quick_nav(self, key: str, forward: bool) -> str:
         kind, next_error, previous_error = QUICK_NAV[key]
+        found = None
+        if kind == "textParagraph":            # NVDA's P: a line of text with a sentence or more
+            found = self._line_search(forward, lambda i: self._is_text(i) and len(self.lines[i].text.split()) >= 3)
+        elif kind == "notLinkBlock":           # NVDA's N: the text after (before) a block of links
+            def after_links(i):
+                j = i - 1 if forward else i + 1
+                return self._is_text(i) and 0 <= j < len(self.lines) and "link" in self.lines[j].kinds
+            found = self._line_search(forward, after_links)
+        if kind in ("textParagraph", "notLinkBlock"):
+            if found is not None:
+                return self._go_line(found)
+            return _(next_error if forward else previous_error)
         for i, seg in self._segments(forward):
             if kind in seg.kinds:
                 return self._go_segment(i, seg)
@@ -511,6 +534,49 @@ class Buffer:
                 return
         if self.lines:
             self.caret = self.starts[min(index, len(self.lines) - 1)]
+
+    def container_move(self, forward: bool) -> Optional[str]:
+        """NVDA's comma / Shift+comma: past the end (to the start) of the list, table or landmark
+        the caret is in."""
+        here = self.current
+        if here is None or not here.containers:
+            return None
+        inner = here.containers[-1]
+        if forward:
+            target = self._line_search(True, lambda i: inner not in self.lines[i].containers)
+        else:
+            i = self.index
+            while i > 0 and inner in self.lines[i - 1].containers:
+                i -= 1
+            target = i
+        if target is None:
+            return None
+        return self._go_line(target)
+
+    # Selection (Shift+arrows) and copy, as NVDA's browse mode -----------------------------------
+    anchor: Optional[int] = None
+
+    def selection(self) -> tuple[int, int]:
+        if self.anchor is None:
+            return self.caret, self.caret
+        return min(self.anchor, self.caret), max(self.anchor, self.caret)
+
+    def selected_text(self) -> str:
+        a, b = self.selection()
+        return self.text[a:b]
+
+    def select(self, move) -> str:
+        """Extends the selection with a caret move; returns the text that changed."""
+        if self.anchor is None:
+            self.anchor = self.caret
+        before = self.caret
+        move()
+        a, b = sorted((before, self.caret))
+        return self.text[a:b]
+
+    def select_all(self) -> str:
+        self.anchor, self.caret = 0, len(self.text)
+        return self.text
 
     def lines_from_caret(self) -> list[tuple[int, str]]:
         return [(i, line_speech(self.lines[i])) for i in range(self.index, len(self.lines))]
