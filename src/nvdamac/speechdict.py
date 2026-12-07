@@ -81,3 +81,14 @@ def process(text: str, extra: Optional[list[Entry]] = None) -> str:
     for entry in (extra or []) + entries("default"):
         text = entry.sub(text)
     return text
+
+
+def save(items: list[Entry], name: str = "default") -> None:
+    """Writes a dictionary in NVDA's format."""
+    def esc(text):
+        return text.replace("#", "\\#")
+    lines = [f"{esc(e.pattern)}\t{esc(e.replacement)}\t{int(e.case_sensitive)}\t{e.type}" for e in items]
+    p = path(name)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    _cache.pop(name, None)

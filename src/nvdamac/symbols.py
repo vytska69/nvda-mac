@@ -133,7 +133,33 @@ def processor(lang: str) -> Processor:
                 text = path.read_text(encoding="utf-8").lstrip("\ufeff")
                 if text not in sources:
                     sources.append(text)
+    user = user_symbols_path(lang)                 # the user's own pronunciations (NVDA's symbols-<lang>.dic)
+    if user.exists():
+        sources.append(user.read_text(encoding="utf-8").lstrip("\ufeff"))
     return Processor(sources)
+
+
+def user_symbols_path(lang: str):
+    from . import config
+    return config.path().parent / f"symbols-{lang}.dic"
+
+
+def save_user_symbol(lang: str, identifier: str, replacement: str, level: str) -> None:
+    """Writes one symbol's pronunciation to the user's symbols-<lang>.dic, keeping the others."""
+    path = user_symbols_path(lang)
+    entries: dict[str, str] = {}
+    if path.exists():
+        in_symbols = False
+        for line in path.read_text(encoding="utf-8").lstrip("\ufeff").splitlines():
+            if line.strip() == "symbols:":
+                in_symbols = True
+            elif in_symbols and line and not line.startswith("#") and "\t" in line:
+                entries[line.split("\t", 1)[0]] = line
+    key = identifier.replace("\\", "\\\\").replace("#", "\\#").replace("\t", "\\t")
+    entries[key] = f"{key}\t{replacement}\t{level}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("symbols:\n" + "\n".join(entries.values()) + "\n", encoding="utf-8")
+    processor.cache_clear()
 
 
 INCLUDE_CLDR = True

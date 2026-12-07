@@ -953,3 +953,34 @@ def test_document_formatting_settings():
     r.handle_key("nvda+shift+f")
     assert speech.spoken[-1] == "report CLDR characters off"
     r.handle_key("nvda+shift+f")
+
+
+def test_dictionary_and_symbol_editors(tmp_path, monkeypatch):
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    from nvdamac import speechdict, symbols
+    from nvdamac.modes import DictionaryEditor, SymbolEditor
+    r, speech = reader()
+    r.modal = DictionaryEditor(r.say, r.speech.speak_character)
+    assert speech.spoken[-1].endswith("Add")
+    r.handle_key("enter")
+    for c in "NVDA":
+        r.handle_key(c.lower(), c)
+    r.handle_key("enter")
+    for c in "en vee dee a":
+        r.handle_key("space" if c == " " else c, c)
+    r.handle_key("enter")
+    assert speechdict.process("I use NVDA") == "I use en vee dee a"
+    r.handle_key("escape")
+    r.modal = SymbolEditor(r.say, r.speech.speak_character, "en")
+    r.handle_key("at", "@")
+    assert speech.spoken[-1] == "at at Level some"
+    r.handle_key("enter")
+    for _ in range(2):
+        r.handle_key("backspace")
+    for c in "strudel":
+        r.handle_key(c, c)
+    r.handle_key("enter")
+    assert symbols.process("a@b", "some", "en") == "a strudel b"
+    assert "strudel" in (tmp_path / "symbols-en.dic").read_text()
+    r.handle_key("escape")
+    symbols.processor.cache_clear()

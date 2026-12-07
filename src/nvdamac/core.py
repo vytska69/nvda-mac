@@ -1400,6 +1400,8 @@ class ScreenReader:
                     lambda v: _("Automatic ({name})").format(name=_(louis.table_name(louis.default_input_table(
                         i18n.resolve(conf["general"]["language"]))))) if v == "auto" else _(louis.table_name(v))),
             Action(_label("Document formatting"), self._open_document_formatting),
+            Action(_label("Speech &dictionaries"), self._open_dictionary),
+            Action(_label("&Punctuation/symbol pronunciation..."), self._open_symbols),
             Action(_label("I&nput gestures..."), self._open_input_gestures),
             Action(_label("Commands &Quick Reference"), self.cmd_commands_quick_reference),
             Action(_label("&About..."), self.cmd_about),
@@ -1679,6 +1681,15 @@ class ScreenReader:
         value = not self.conf["speech"].get("includeCLDR", True)
         self._set_cldr(value)
         self.say(_("report CLDR characters on") if value else _("report CLDR characters off"))
+
+    def _open_dictionary(self):
+        from .modes import DictionaryEditor
+        self.modal = DictionaryEditor(self.say, self.speech.speak_character)
+
+    def _open_symbols(self):
+        from . import i18n
+        from .modes import SymbolEditor
+        self.modal = SymbolEditor(self.say, self.speech.speak_character, i18n.language)
 
     def _open_input_gestures(self):
         from .modes import InputGestures

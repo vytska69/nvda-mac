@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any, Callable, Optional
 
 from .browsemode import ELEMENT_TYPES, Buffer
-from .i18n import _
+from .i18n import _, pgettext
 
 
 def _label(message: str) -> str:
@@ -261,3 +261,152 @@ class Chooser(Modal):
                     self.say(self._item())
                     break
         return True
+
+
+class _Prompt:
+    """Typed text inside a spoken dialog: characters are echoed, Backspace erases, Enter finishes."""
+
+    def __init__(self, label: str, done: Callable[[str], None], text: str = ""):
+        self.label, self.done, self.text = label, done, text
+
+
+class DictionaryEditor(Modal):
+    """NVDA's speech dictionary dialog, spoken: Up/Down through the entries, Enter on "Add" (or on
+    an entry, to change it) asks for the pattern and the replacement, Delete removes, Escape closes.
+    Saved at once to speechDicts/default.dic."""
+
+    def __init__(self, say, speak_char: Callable[[str], None]):
+        super().__init__(say)
+        from . import speechdict
+        self.speechdict, self.speak_char = speechdict, speak_char
+        self.entries = list(speechdict.entries("default"))
+        self.pos, self.prompt = 0, None
+        say(f"{_label('&Default dictionary...')} {self._item()}")
+
+    def _item(self) -> str:
+        if self.pos >= len(self.entries):
+            return _label("&Add")
+        e = self.entries[self.pos]
+        return f"{e.pattern} {e.replacement}"
+
+    def _save(self) -> None:
+        self.speechdict.save(self.entries)
+
+    def handle(self, gesture: str, char: str) -> bool:
+        if self.prompt is not None:
+            return _type_into(self, gesture, char)
+        if gesture == "escape":
+            self.closed = True
+        elif gesture in ("downArrow", "upArrow"):
+            self.pos = max(0, min(len(self.entries), self.pos + (1 if gesture == "downArrow" else -1)))
+            self.say(self._item())
+        elif gesture in ("delete", "backspace") and self.pos < len(self.entries):
+            removed = self.entries.pop(self.pos)
+            self._save()
+            self.say(f"{_label('&Remove')} {removed.pattern}")
+        elif gesture == "enter":
+            editing = self.entries[self.pos] if self.pos < len(self.entries) else None
+
+            def got_replacement(pattern):
+                def finish(replacement):
+                    entry = self.speechdict.Entry(pattern, replacement)
+                    if editing is not None:
+                        self.entries[self.pos] = entry
+                    else:
+                        self.entries.append(entry)
+                    self._save()
+                    self.say(self._item())
+                return finish
+            self.prompt = _Prompt(_label("&Pattern"), lambda pattern: _ask(
+                self, _label("&Replacement"), got_replacement(pattern), editing.replacement if editing else ""),
+                editing.pattern if editing else "")
+            self.say(f"{self.prompt.label} {self.prompt.text}")
+        return True
+
+
+class SymbolEditor(Modal):
+    """NVDA's Symbol Pronunciation dialog, spoken: Up/Down through the symbols, a typed symbol
+    jumps to it, Enter changes its replacement, Left/Right its level, Escape closes. Saved at once to
+    symbols-<language>.dic."""
+
+    LEVELS = ("none", "some", "most", "all", "char")
+
+    def __init__(self, say, speak_char: Callable[[str], None], lang: str):
+        super().__init__(say)
+        from . import symbols
+        self.symbols, self.lang, self.speak_char = symbols, lang, speak_char
+        processor = symbols.processor(lang)
+        self.items = sorted((ident, sym) for ident, sym in processor.symbols.items()
+                            if sym.replacement is not None and len(ident) <= 3)
+        self.pos, self.prompt = 0, None
+        say(f"{_('Symbol Pronunciation (%s)') % lang} {self._item()}")
+
+    def _item(self) -> str:
+        ident, sym = self.items[self.pos]
+        level = sym.level if isinstance(sym.level, str) else self._level_name(sym.level)
+        return f"{ident} {sym.replacement} {_label('&Level')} {pgettext('symbolLevel', level)}"
+
+    def _level_name(self, value) -> str:
+        from .symbols import LEVELS
+        return next((n for n, v in LEVELS.items() if v == value), "some")
+
+    def _save(self, ident, sym) -> None:
+        level = sym.level if isinstance(sym.level, str) else self._level_name(sym.level)
+        self.symbols.save_user_symbol(self.lang, ident, sym.replacement, level)
+
+    def handle(self, gesture: str, char: str) -> bool:
+        if self.prompt is not None:
+            return _type_into(self, gesture, char)
+        if not self.items or gesture == "escape":
+            self.closed = True
+        elif gesture in ("downArrow", "upArrow"):
+            self.pos = max(0, min(len(self.items) - 1, self.pos + (1 if gesture == "downArrow" else -1)))
+            self.say(self._item())
+        elif gesture in ("leftArrow", "rightArrow"):
+            ident, sym = self.items[self.pos]
+            from .symbols import LEVELS
+            current = sym.level if isinstance(sym.level, str) else self._level_name(sym.level)
+            i = self.LEVELS.index(current) if current in self.LEVELS else 1
+            new = self.LEVELS[max(0, min(len(self.LEVELS) - 1, i + (1 if gesture == "rightArrow" else -1)))]
+            sym.level = LEVELS.get(new, sym.level) if not isinstance(sym.level, str) else new
+            self._save(ident, sym)
+            self.say(pgettext("symbolLevel", new))
+        elif gesture == "enter":
+            ident, sym = self.items[self.pos]
+
+            def done(text):
+                sym.replacement = text
+                self._save(ident, sym)
+                self.say(self._item())
+            self.prompt = _Prompt(_label("&Replacement"), done, sym.replacement)
+            self.say(f"{self.prompt.label} {self.prompt.text}")
+        elif len(char) == 1 and char.isprintable():
+            for k, (ident, _sym) in enumerate(self.items):
+                if ident == char:
+                    self.pos = k
+                    self.say(self._item())
+                    break
+        return True
+
+
+def _ask(modal, label: str, done: Callable[[str], None], text: str = "") -> None:
+    modal.prompt = _Prompt(label, done, text)
+    modal.say(f"{label} {text}")
+
+
+def _type_into(modal, gesture: str, char: str) -> bool:
+    prompt = modal.prompt
+    if gesture == "escape":
+        modal.prompt = None
+        modal.say(_label("Cancel"))
+    elif gesture == "enter":
+        modal.prompt = None
+        prompt.done(prompt.text)
+    elif gesture in ("backspace", "delete"):
+        if prompt.text:
+            modal.speak_char(prompt.text[-1])
+            prompt.text = prompt.text[:-1]
+    elif len(char) == 1 and char.isprintable():
+        prompt.text += char
+        modal.speak_char(char)
+    return True
