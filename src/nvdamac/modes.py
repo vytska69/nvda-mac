@@ -133,10 +133,14 @@ class Menu(Modal):
     """NVDA's menu and settings as one spoken list: Up/Down between items, Left/Right change a
     setting (applied at once), Enter runs an action, Escape closes."""
 
-    def __init__(self, say, items: list):
+    def __init__(self, say, items: list, title: str = "NVDA"):
         super().__init__(say)
-        self.items, self.pos = items, 0
-        say(f"NVDA {self.items[0].spoken()}")
+        self.items, self.pos, self.title = items, 0, title
+        if not items:
+            self.closed = True
+            say(title)
+            return
+        say(f"{title} {self.items[0].spoken()}")
 
     def handle(self, gesture: str, char: str) -> bool:
         item = self.items[self.pos]

@@ -81,7 +81,7 @@ def gesture_name(keycode: int, flags: int, nvda_modifier: int = NVDA_MODIFIER) -
     if key is None:
         return None
     parts = []
-    if flags & nvda_modifier == nvda_modifier:
+    if nvda_modifier and flags & nvda_modifier == nvda_modifier:
         parts.append("nvda")
         flags &= ~nvda_modifier
     for mask, name in ((CONTROL, "control"), (OPTION, "option"), (COMMAND, "command"), (SHIFT, "shift")):
@@ -148,14 +148,20 @@ class KeyboardTap:
             return None                                # the NVDA key never reaches the app
         if event_type == Q.kCGEventKeyUp:
             return event
-        if self.caps_held:
+        caps = self.caps_held
+        if caps:
             self.caps_used = True
-            flags |= self.nvda_modifier
         if event_type == Q.kCGEventFlagsChanged:
             if keycode in CONTROL_KEYS and flags & CONTROL:
                 self.on_control()
             return event
-        gesture = gesture_name(keycode, flags, self.nvda_modifier) or ""
+        if caps:
+            # Caps Lock held is the NVDA key and the other modifiers stay what they are, so
+            # NVDA+Control+S (the synthesizer dialog) is not NVDA+S.
+            plain = gesture_name(keycode, flags, 0)
+            gesture = f"nvda+{plain}" if plain else ""
+        else:
+            gesture = gesture_name(keycode, flags, self.nvda_modifier) or ""
         char = ""
         try:
             _length, chars = Q.CGEventKeyboardGetUnicodeString(event, 4, None, None)

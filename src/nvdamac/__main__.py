@@ -101,6 +101,7 @@ def _main(argv=None) -> int:
     ap.add_argument("--no-speech", action="store_true", help="print what would be spoken instead")
     ap.add_argument("--no-keyboard", action="store_true", help="do not take key commands")
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--check-screen-recording", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--self-test", action="store_true",
                     help="check that the synthesisers, braille tables and translations load, then exit")
     args = ap.parse_args(argv)
@@ -124,6 +125,10 @@ def _main(argv=None) -> int:
             pass
     if args.self_test:
         return self_test()
+    if args.check_screen_recording:
+        from .permissions import screen_recording
+        print("yes" if screen_recording() else "no")
+        return 0
 
     if args.list_languages:
         print("\n".join(i18n.available_languages()))
@@ -157,8 +162,26 @@ def _main(argv=None) -> int:
     from .core import ScreenReader
 
     level = conf["speech"]["symbolLevel"]
-    if not ax.trusted(prompt=True):
-        _wait_for_accessibility(LogSpeech(level) if args.no_speech else Speech(conf["speech"]["voice"], conf["speech"]["rate"], level))
+    # Nothing is taken over (keyboard, Caps Lock) until every permission is allowed.
+    from . import permissions
+    voiceover_was_on = permissions.voiceover_running()
+    waiting_speech = LogSpeech(level) if args.no_speech else Speech(conf["speech"]["voice"], conf["speech"]["rate"], level)
+    if not conf["general"].get("skipPermissionCheck", False):
+        def say_waiting(text):
+            try:
+                waiting_speech.speak(text, interrupt=False)
+            except Exception:
+                _speak_failure(text)
+        permissions.wait_for_all(say_waiting, _pump, i18n._, use_voiceover=not args.no_speech)
+    elif not ax.trusted(prompt=True):
+        _wait_for_accessibility(waiting_speech)
+    if permissions.voiceover_running() and not args.no_speech:
+        # Two screen readers at once talk over each other and fight for the keyboard: VoiceOver rests
+        # while NVDA runs, and comes back when NVDA stops if it was on before.
+        permissions.stop_voiceover()
+        if voiceover_was_on:
+            import atexit
+            atexit.register(permissions.start_voiceover)
 
     speech = None
     if args.no_speech:

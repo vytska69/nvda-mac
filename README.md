@@ -18,13 +18,15 @@ later), `x86_64` for Intel Macs. Open the .dmg and drag NVDA for Mac to Applicat
 NVDA's braille tables; nothing else to install. The app is not notarised by Apple: the first time,
 Control-click it in Applications and choose Open.
 
-macOS lets only you give a screen reader its permissions (no app can give them to itself). On the
-first start NVDA for Mac turns VoiceOver on, opens System Settings at Accessibility and says what to
-do: turn on NVDA for Mac there, and NVDA starts and turns VoiceOver off again. Then it asks for
-Input Monitoring (the keyboard) the same way; by then NVDA itself reads System Settings. Screen
-Recording is asked for only when you first use OCR (NVDA+R) or the magnifier. NVDA for Mac does not
-use Photos, contacts or other personal data: refuse any such request. Its log is
-`~/Library/Logs/nvda-mac.log`.
+macOS lets only you give a screen reader its permissions (no app can give them to itself). NVDA for
+Mac asks for all three before it starts, one after another: Accessibility (reading apps), Input
+Monitoring (its keyboard commands) and Screen Recording (OCR, the magnifier, unlabeled buttons). For
+each it opens System Settings at the right page and says what to turn on; VoiceOver reads System
+Settings meanwhile (it is started if it is not on). Until all three are allowed NVDA takes nothing
+over: not the keyboard, not Caps Lock. Then VoiceOver rests while NVDA runs, and comes back when NVDA
+quits if it was on before. If macOS offers to quit and reopen NVDA for Mac after Screen Recording,
+choose that. NVDA for Mac does not use Photos, contacts or other personal data: refuse any such
+request. Its log is `~/Library/Logs/nvda-mac.log`.
 
 From source:
 
@@ -62,126 +64,218 @@ Options (saved in `~/Library/Application Support/nvda-mac/nvda.json`):
 
 ## Keys
 
-NVDA is **Caps Lock** (held, as in VoiceOver and NVDA's laptop layout; twice quickly toggles caps
-lock) or **Control+Option**. Caps Lock is remapped to F18 with macOS's `hidutil` only while NVDA for
-Mac runs, and put back when it stops. F18 is not a key you need on your keyboard: it is only the
-name macOS gives Caps Lock inside, so NVDA can tell when Caps Lock is held. So Caps Lock+D is the Dock and Caps Lock+Shift+D the desktop.
+NVDA for Mac has **NVDA's own keys**, as on Windows (NVDA's laptop layout, since Macs have no
+numpad; Windows' Alt is Option). The NVDA key is **Caps Lock**, held (pressed twice quickly it
+turns caps lock on or off, as in NVDA). So NVDA+Control+S is the synthesizer dialog, NVDA+Control+V
+the voice settings, NVDA+N the menu, NVDA+T the title, NVDA+F12 the time, Control+Option+arrows move
+in tables (NVDA's Control+Alt+arrows). If Caps Lock cannot be used, Control+Option is the NVDA key.
 
-The NVDA key is **Control+Option**. Browse mode needs no NVDA key: it is the arrows, as on Windows.
+Caps Lock works as the NVDA key because macOS is asked (with its own `hidutil`, no administrator
+rights) to call Caps Lock "F18" inside while NVDA for Mac runs; F18 is not a key you need on your
+keyboard, and Caps Lock is Caps Lock again when NVDA stops.
+
+Browse mode needs no NVDA key: it is the arrows, as on Windows.
 
 ### Browse mode (web pages in Safari, Chrome, Edge, Firefox, Electron apps)
 
-| Key | |
+| Key | Command |
 |---|---|
-| Down / Up arrow | next / previous line |
-| Right / Left arrow | next / previous character |
-| Option+Right / Left (or Control+) | next / previous word |
-| Command+Up / Down | top / bottom of the page |
-| Home / End, Command+Left / Right | start / end of the line |
-| Page Down / Up | 10 lines down / up |
-| Enter, Space | activate (links, buttons); on an edit field, focus mode |
-| H, Shift+H | next / previous heading; **1**-**6** headings at that level |
-| K, U, V | link, unvisited link, visited link |
-| F, B, E | form field, button, edit field |
-| C, X, R | combo box, check box, radio button |
-| T, L, I | table, list, list item |
-| G, D, Q, S, M, O | graphic, landmark, block quote, separator, frame, embedded object |
-| Tab | moves focus as usual; landing on an edit field switches to focus mode |
-| Escape | back to browse mode from focus mode |
-| NVDA+Space | browse / focus mode |
-| NVDA+F5 | re-read the page |
-| NVDA+F7 | elements list: Up/Down, Tab for the type (links, headings, form fields, buttons, landmarks), a letter jumps, Enter goes there, Shift+Enter activates, Escape |
-| NVDA+Command+F | find; NVDA+F3 / NVDA+Shift+F3 find next / previous |
-| NVDA+Command+arrows | table: next / previous cell in a row or column |
+| Down, Control+Down | next line |
+| Up, Control+Up | previous line |
+| Right | next char |
+| Left | previous char |
+| Control+Right, Option+Right | next word |
+| Control+Left, Option+Left | previous word |
+| Option+Down | next sentence |
+| Option+Up | previous sentence |
+| Control+Home, Command+Up | top |
+| Control+End, Command+Down | bottom |
+| Home, Command+Left | line start |
+| End, Command+Right | line end |
+| Page Down | page down |
+| Page Up | page up |
+| Comma | past container |
+| Shift+Comma | container start |
+| Shift+Right | select next char |
+| Shift+Left | select previous char |
+| Shift+Down | select next line |
+| Shift+Up | select previous line |
+| Control+Shift+Right, Option+Shift+Right | select next word |
+| Control+Shift+Left, Option+Shift+Left | select previous word |
+| Shift+End | select line end |
+| Shift+Home | select line start |
+| Control+A, Command+A | select all |
+| Control+C, Command+C | copy |
+| Control+Option+Down | table next row |
+| Control+Option+Up | table previous row |
+| Control+Option+Right | table next column |
+| Control+Option+Left | table previous column |
+| Control+Option+Page Up | first row |
+| Control+Option+Page Down | last row |
+| Control+Option+Home | first column |
+| Control+Option+End | last column |
+| NVDA+Control+Option+Right | say all row |
+| NVDA+Control+Option+Down | say all column |
+| NVDA+Control+Option+Left | speak row |
+| NVDA+Control+Option+Up | speak column |
+| Enter, Space | activate |
+| Escape | stop |
 
-Shift with any quick navigation key goes backwards. A page that finishes loading is read from the
-top (say all), as NVDA does.
+Quick navigation, as NVDA: H (headings, 1-6 by level), K / U / V (links), F / B / E (form fields,
+buttons, edit fields), C / X / R (combo boxes, check boxes, radio buttons), T / L / I (tables, lists,
+list items), G / D / Q / S / M / O (graphics, landmarks, block quotes, separators, frames, embedded
+objects), N / P (text after links, text paragraphs); Shift goes back. Tab moves the focus; landing
+on an edit field switches to focus mode, Escape goes back. A page that finishes loading is read
+from the top (say all), as NVDA does.
 
 Math (MathML in Safari, Chrome and other browsers) is read as words, as NVDA reads it with
 MathCAT: "x squared plus 1 over 2", "fraction, a plus b over c, end fraction"; Enter on a formula
 opens it part by part to read with the arrows.
 
-Also in browse mode, as NVDA: N / P (text after a block of links, text paragraph), Option+Up/Down
-(paragraphs), comma / Shift+comma (past the end / to the start of a list, table or landmark),
-Shift+arrows, Shift+Option+arrows, Shift+Home/End and Command+A select, Command+C copies;
-NVDA+Shift+Space turns single letter navigation off and on.
-
 ### Everywhere
 
-| Key | |
+| Key | Command |
 |---|---|
-| Control | stop speech |
-| NVDA+Down arrow, NVDA+A | say all |
-| NVDA+Up arrow | current line |
-| NVDA+Tab | current focus |
-| NVDA+T | window title |
-| NVDA+F12 | time; twice: date |
-| NVDA+F | formatting at the caret; twice: shown as a document |
-| NVDA+C | clipboard text |
-| NVDA+Shift+B | battery |
-| NVDA+1 | input help: keys are named, not run |
-| NVDA+4 | speak command keys on / off |
-| NVDA+Shift+Z / NVDA+Shift+S | sleep mode: NVDA ignores the app (on / off) |
-| NVDA+S | speech on / off |
-| NVDA+P | punctuation level |
-| NVDA+2 | speak typed characters on / off |
-| NVDA+3 | speak typed words on / off |
-| NVDA+U / I / O | review cursor: previous / current / next line of the navigator object |
-| NVDA+J / K / L | review cursor: previous / current / next word |
-| NVDA+Comma / Period / Slash | review cursor: previous / current / next character; Period twice: its description ("Alfa") |
-| NVDA+PageUp / PageDown | review mode: object, document, screen (flat review of the whole window) |
-| NVDA+R | recognise text (OCR) in the navigator object or its window; read the result with the arrows, Escape closes |
-| NVDA+M | mouse tracking on / off |
-| NVDA+N | NVDA menu: settings (synthesizer, language, voice, rate, punctuation, typing echo, mouse tracking, say all on load, braille output table), View log, Speech viewer, Braille viewer, configuration profiles, installed add-ons, the Add-on Store, save, exit. Up/Down, Left/Right to change, Enter, Escape |
-| NVDA+Shift+Up / Down | navigator object: parent / first child |
-| NVDA+Shift+Left / Right | navigator object: previous / next |
-| NVDA+Shift+O | report the navigator object |
+| NVDA+1 | toggle input help |
+| NVDA+Shift+Z | toggle sleep mode |
+| NVDA+L | report current line |
+| NVDA+[ | left mouse click |
+| NVDA+] | right mouse click |
+| NVDA+Control+[ | toggle left mouse button |
+| NVDA+Control+] | toggle right mouse button |
+| NVDA+Shift+S | report current selection |
+| NVDA+F12 | report time |
+| NVDA+Control+Shift+Up | increase synth setting |
+| NVDA+Control+Shift+Down | decrease synth setting |
+| NVDA+Control+Shift+Page Up | increase large synth setting |
+| NVDA+Control+Shift+Page Down | decrease large synth setting |
+| NVDA+Control+Shift+Right | next synth setting |
+| NVDA+Control+Shift+Left | previous synth setting |
+| NVDA+2 | toggle typed characters |
+| NVDA+3 | toggle typed words |
+| NVDA+4 | toggle command keys |
+| NVDA+Option+K | toggle braille auto scroll |
+| NVDA+Option+L | increase braille auto scroll rate |
+| NVDA+Option+J | decrease braille auto scroll rate |
+| NVDA+P | cycle symbol level |
+| NVDA+Shift+M | move mouse to navigator |
+| NVDA+Shift+N | move navigator to mouse |
+| NVDA+Page Up | review mode next |
+| NVDA+Page Down | review mode previous |
+| NVDA+Shift+O | report navigator |
+| NVDA+Shift+Delete | report location |
+| NVDA+Delete | report caret location |
 | NVDA+Backspace | navigator to focus |
-| NVDA+Enter | activate the navigator object |
-| NVDA+Shift+M | open the Apple menu; Left/Right go through the app's menus, Escape closes. Twice: status menus |
-| NVDA+Shift+E | status menus (Wi-Fi, battery, sound, clock, apps' menu extras) as a list; Enter opens one |
-| NVDA+Shift+C | Control Center |
-| NVDA+Shift+N | notifications: read as a document (opens Notification Center if none are showing) |
-| NVDA+D | the Dock as a list (with badges and running apps); Enter opens one |
-| NVDA+Shift+D | the desktop: Finder's desktop icons, arrows go through them |
-| NVDA+S | speech mode: talk, beeps, off |
-| NVDA+X | repeat the last thing spoken; twice: copy it |
-| NVDA+F2 | pass the next key through to the app |
-| NVDA+Shift+S | the selected text |
-| NVDA+Shift+End | status line; twice spelled, three times copied |
-| NVDA+Shift+K | link destination; twice: shown as a document |
-| NVDA+B | read the whole window |
-| NVDA+[ / NVDA+] | left / right click at the mouse |
-| NVDA+Command+M / N | mouse to the navigator object / navigator object to the mouse |
-| NVDA+Home / End, NVDA+Command+Home / End | review cursor: start / end of line, top / bottom |
-| NVDA+Shift+A | say all from the review cursor |
-| NVDA+F9 / F10 | review cursor: mark start / copy to the clipboard |
-| NVDA+Command+Shift+Left / Right, Up / Down | synth settings ring: setting, then change it (rate, voice) |
-| NVDA+5 / 6 / 7 | dynamic content changes, caret moves review cursor, focus moves navigator object: on / off |
-| NVDA+Escape | screen curtain: the screen black, for privacy |
-| NVDA+Command+Space | actions of the object, apps' own custom actions included (VoiceOver's VO+Command+Space) |
-| NVDA+Command+Z | Python console (spoken): type, Enter runs; focus, nav, reader are there |
-| NVDA+Shift+F1 | the app's name for app modules, and the add-on app modules loaded |
-| NVDA+Shift+Delete | location and size of the navigator object |
-| NVDA+Shift+R | revert to the saved configuration |
-| NVDA+Shift+U | progress bars: off, speak, beep, speak and beep |
-| NVDA+Shift+F | CLDR characters (emoji names) on / off |
-| NVDA+Shift+J | delayed character descriptions on / off |
-| NVDA+Shift+G | mouse audio coordinates on / off |
-| NVDA+Shift+W | magnifier on / off (full screen, follows focus, mouse and navigator object) |
-| NVDA+Shift+= / NVDA+Shift+- | zoom in / out |
-| NVDA+Shift+I | magnifier colour filter: normal, greyscale, inverted |
-| NVDA+Shift+L | whole-screen overview (and back) |
-| NVDA+Shift+Y | what the magnifier follows: all, focus, mouse, navigator object |
-| NVDA+F11 | Remote Access: send the keyboard to the other computer / back |
-| NVDA+Command+[ / ] | lock / unlock the left / right mouse button (drag and drop) |
-| NVDA+Shift+Backspace | move the focus to the navigator object |
-| NVDA+Shift+T | braille tethered to focus, review, or automatically |
-| NVDA+Command+S | sound split: off, left, right |
-| NVDA+Command+C | save the configuration |
-| NVDA+Command+F3 | reload add-ons |
-| NVDA+F1 | developer info for the navigator object (in the log and as a document) |
+| NVDA+Shift+Backspace | navigator move focus |
+| NVDA+Shift+Up | navigator parent |
+| NVDA+Shift+Right | navigator next |
+| NVDA+Shift+Left | navigator previous |
+| NVDA+Shift+Down | navigator first child |
+| NVDA+Enter | activate navigator |
+| NVDA+Control+Home | review top |
+| NVDA+Control+End | review bottom |
+| NVDA+Up | review previous line |
+| NVDA+Shift+Period | review current line |
+| NVDA+Down | review next line |
+| NVDA+Shift+Page Up | review previous page |
+| NVDA+Shift+Page Down | review next page |
+| NVDA+Control+Left | review previous word |
+| NVDA+Control+Period | review current word |
+| NVDA+Control+Right | review next word |
+| NVDA+Home | review start of line |
+| NVDA+End | review end of line |
+| NVDA+Left | review previous character |
+| NVDA+Period | review current character |
+| NVDA+Right | review next character |
+| NVDA+Option+Home | review start of selection |
+| NVDA+Option+End | review end of selection |
+| NVDA+S | toggle speech |
+| NVDA+Control+Space | move to document |
+| NVDA+Space | toggle browse mode |
 | NVDA+Q | quit |
+| NVDA+N | menu |
+| NVDA+Shift+A | review say all |
+| NVDA+A | say all |
+| NVDA+Shift+F | report formatting |
+| NVDA+F | report formatting pressed |
+| NVDA+Option+D | report details summary |
+| NVDA+Tab | report focus |
+| NVDA+Shift+End | report status line pressed |
+| NVDA+Control+Shift+Period | report focus accelerator |
+| NVDA+M | toggle mouse tracking |
+| NVDA+T | report title |
+| NVDA+B | speak foreground |
+| NVDA+F1 | navigator dev info |
+| NVDA+Control+Shift+F1 | log mark then copy |
+| NVDA+U | cycle progress bar output |
+| NVDA+5 | toggle dynamic content |
+| NVDA+6 | toggle caret moves review |
+| NVDA+7 | toggle focus moves navigator |
+| NVDA+Shift+B | report battery |
+| NVDA+F2 | pass next key |
+| NVDA+Control+F1 | report app module info |
+| NVDA+Control+G | dialog general |
+| NVDA+Control+S | dialog synthesizer |
+| NVDA+Control+V | dialog voice |
+| NVDA+Control+A | dialog braille |
+| NVDA+Control+U | dialog audio |
+| NVDA+Control+K | dialog keyboard |
+| NVDA+Control+M | dialog mouse |
+| NVDA+Control+O | dialog object presentation |
+| NVDA+Control+B | dialog browse mode |
+| NVDA+Control+D | dialog document formatting |
+| NVDA+Control+W | dialog magnifier |
+| NVDA+Control+C | save configuration |
+| NVDA+Control+R | revert configuration |
+| NVDA+Control+Z | python console |
+| NVDA+Control+T | toggle braille tether |
+| NVDA+Option+T | toggle braille mode |
+| NVDA+C | report clipboard |
+| NVDA+F9 | review mark start |
+| NVDA+Shift+F9 | review move to start marked |
+| NVDA+F10 | review copy |
+| NVDA+Control+F3 | reload plugins |
+| NVDA+K | report link destination pressed |
+| NVDA+Shift+] | navigator next in flow |
+| NVDA+Shift+[ | navigator previous in flow |
+| NVDA+Control+P | open profiles |
+| NVDA+Option+M | interact with math |
+| NVDA+R | ocr |
+| NVDA+Control+Escape | toggle screen curtain |
+| NVDA+Shift+W | toggle magnifier |
+| NVDA+Shift+= | magnifier zoom in |
+| NVDA+Shift+- | magnifier zoom out |
+| NVDA+Option+Left | magnifier pan left |
+| NVDA+Option+Right | magnifier pan right |
+| NVDA+Option+Up | magnifier pan up |
+| NVDA+Option+Down | magnifier pan down |
+| NVDA+Option+Shift+Left | magnifier pan to left edge |
+| NVDA+Option+Shift+Right | magnifier pan to right edge |
+| NVDA+Option+Shift+Up | magnifier pan to top edge |
+| NVDA+Option+Shift+Down | magnifier pan to bottom edge |
+| NVDA+Shift+I | magnifier cycle filters |
+| NVDA+Shift+L | magnifier overview |
+| NVDA+Option+S | cycle sound split |
+| NVDA+Option+R | remote toggle connection |
+| NVDA+Option+Tab, NVDA+F11 | remote toggle control |
+| NVDA+X | repeat last spoken |
+| NVDA+Control+X | copy last spoken |
+| NVDA+F7 | elements list |
+| NVDA+Shift+Space | toggle single letter nav |
+| NVDA+Control+F | find |
+| NVDA+F3 | find next |
+| NVDA+Shift+F3 | find previous |
+| NVDA+D | dock |
+| NVDA+Shift+D | desktop |
+| NVDA+Command+M | menu bar |
+| NVDA+Command+E | status menus |
+| NVDA+Command+C | control center |
+| NVDA+Command+N | notification center |
+| NVDA+Command+Space | actions menu |
+| NVDA+Shift+Command+C | remote send clipboard |
+| NVDA+Shift+Y | magnifier cycle tracking |
+
+Commands NVDA itself leaves without a key are bound in NVDA+N › Input gestures.
 
 In edit fields the arrows read as the caret moves: characters, words with Option, lines with
 Up/Down; selections are spoken, and typed characters and words are echoed. Capitals are spoken at a

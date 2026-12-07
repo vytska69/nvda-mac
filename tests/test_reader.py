@@ -211,7 +211,7 @@ def test_say_all_moves_the_caret():
     root = page()
     r, speech = reader()
     r.focus_changed(root)
-    r.handle_key("nvda+downArrow")
+    r.handle_key("nvda+a")
     assert speech.spoken[-1] == "heading level 2 End"
     assert r.buffer.index == len(r.buffer.lines) - 1
 
@@ -286,7 +286,7 @@ def test_elements_list_find_and_menu():
     r.handle_key("enter")
     assert r.modal is None and speech.spoken[-1] == "heading level 2 End"
     r.handle_key("command+upArrow")
-    r.handle_key("nvda+command+f")
+    r.handle_key("nvda+control+f")
     for ch in "home":
         r.handle_key(ch, ch)
     r.handle_key("enter")
@@ -370,17 +370,17 @@ def test_speech_dictionary(tmp_path, monkeypatch):
 def test_review_cursor():
     r, speech = reader()
     r.focus_changed(Fake("AXTextArea", AXDescription="Notes", AXValue="one two\nthree four"))
-    r.handle_key("nvda+i")
+    r.handle_key("nvda+shift+period")
     assert speech.spoken[-1] == "one two"
-    r.handle_key("nvda+o")
+    r.handle_key("nvda+downArrow")
     assert speech.spoken[-1] == "three four"
-    r.handle_key("nvda+l")
+    r.handle_key("nvda+control+rightArrow")
     assert speech.spoken[-1] == "four"
-    r.handle_key("nvda+slash")
+    r.handle_key("nvda+rightArrow")
     assert speech.spoken[-1] == "o"
-    r.handle_key("nvda+u")
+    r.handle_key("nvda+upArrow")
     assert speech.spoken[-1] == "one two"
-    r.handle_key("nvda+u")
+    r.handle_key("nvda+upArrow")
     assert speech.spoken[-1] == "Top"
 
 
@@ -493,12 +493,12 @@ def test_formatting_clipboard_battery_review_modes():
     assert speech.spoken[-1] == "80 percent Plugged in"
     window = Fake("AXWindow", [Fake("AXGroup", [text("Status: ready")]), field], AXTitle="Editor")
     field.attrs["AXWindow"] = window
-    r.handle_key("nvda+pageDown")
-    r.handle_key("nvda+pageDown")
+    r.handle_key("nvda+pageUp")
+    r.handle_key("nvda+pageUp")
     assert speech.spoken[-1] == "Screen review"
-    r.handle_key("nvda+i")
+    r.handle_key("nvda+shift+period")
     assert speech.spoken[-1] == "Status: ready"
-    r.handle_key("nvda+o")
+    r.handle_key("nvda+downArrow")
     assert speech.spoken[-1] == "hello"
 
 
@@ -757,9 +757,9 @@ def test_macos_places_menu_bar_status_menus_dock_notifications():
 
     r, speech = reader()
     r.system = System()
-    r.handle_key("nvda+shift+m")
+    r.handle_key("nvda+command+m")
     assert apple.pressed == 1 and speech.spoken[-1] == "Apple menu"
-    r.handle_key("nvda+shift+e")
+    r.handle_key("nvda+command+e")
     assert speech.spoken[-1].startswith("Status menus ")
     r.handle_key("c", "c")
     r.handle_key("enter")
@@ -769,7 +769,7 @@ def test_macos_places_menu_bar_status_menus_dock_notifications():
     assert speech.spoken[-1] == "Mail 3 running 2 of 2"
     r.handle_key("enter")
     assert mail.pressed == 1
-    r.handle_key("nvda+shift+n")
+    r.handle_key("nvda+command+n")
     assert r.virtual_document and "Ann: hi" in r.buffer.text
     r.notification_banner(banner)
     assert speech.spoken[-1] == "Messages Ann: hi"
@@ -865,7 +865,7 @@ def test_more_nvda_global_commands():
     assert speech.spoken[-1] == "d"
     r.handle_key("nvda+home")
     assert speech.spoken[-1] == "h"
-    r.handle_key("nvda+f9"); r.handle_key("nvda+l"); r.handle_key("nvda+f10")
+    r.handle_key("nvda+f9"); r.handle_key("nvda+control+rightArrow"); r.handle_key("nvda+f10")
     assert clip[-1] == "hello w"
     status = Fake("AXGroup", [Fake("AXStaticText", AXValue="3 items, 20 GB available")], subrole="AXApplicationStatus")
     window = Fake("AXWindow", [Fake("AXGroup", [status])])
@@ -875,9 +875,9 @@ def test_more_nvda_global_commands():
     assert speech.spoken[-1] == "3 items, 20 GB available"
     link = Fake("AXLink", [text("Docs")], AXURL="https://example.org/docs")
     r.focus_changed(link)
-    r.handle_key("nvda+shift+k")
+    r.handle_key("nvda+k")
     assert speech.spoken[-1].startswith("https")
-    r.handle_key("nvda+command+shift+upArrow")
+    r.handle_key("nvda+control+shift+upArrow")
     assert speech.spoken[-1] == "Rate 55"
     r.handle_key("nvda+5")
     assert speech.spoken[-1] == "report dynamic content changes off"
@@ -920,7 +920,7 @@ def test_browse_paragraphs_containers_selection_and_copy():
     r.browse_top(); r.handle_key("downArrow"); r.handle_key("downArrow"); r.handle_key("downArrow")
     clip = []
     r.set_clipboard = clip.append
-    r.handle_key("shift+rightArrow"); r.handle_key("shift+option+rightArrow")
+    r.handle_key("shift+rightArrow"); r.handle_key("option+shift+rightArrow")
     r.handle_key("command+c")
     assert [c.strip() for c in clip] == ["Welcome"] and speech.spoken[-1] == "Copied to clipboard"
     r.handle_key("rightArrow")
@@ -950,9 +950,9 @@ def test_document_formatting_settings():
     settings = {"reportFontAttributes": True, "reportSpellingErrors": True}
     assert formatting_speech(new, old, settings) == "bold spelling error"
     assert formatting_speech(new, None, {}, everything=True) == "Helvetica 12 pt bold red spelling error"
-    r.handle_key("nvda+shift+f")
+    r.cmd_toggle_cldr()
     assert speech.spoken[-1] == "report CLDR characters off"
-    r.handle_key("nvda+shift+f")
+    r.cmd_toggle_cldr()
 
 
 def test_dictionary_and_symbol_editors(tmp_path, monkeypatch):
@@ -990,7 +990,7 @@ def test_python_console_progress_bars_and_revert(tmp_path, monkeypatch):
     monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
     r, speech = reader()
     r.focus_changed(Fake("AXButton", AXTitle="OK"))
-    r.handle_key("nvda+command+z")
+    r.handle_key("nvda+control+z")
     assert speech.spoken[-1] == "NVDA Python Console"
     for c in "focus.get('AXTitle')":
         r.handle_key(c, c)
@@ -1005,10 +1005,10 @@ def test_python_console_progress_bars_and_revert(tmp_path, monkeypatch):
         bar.attrs["AXValue"] = v
         r.value_changed(bar)
     assert [t for t in speech.spoken if t.endswith("percent")][-3:] == ["5 percent", "12 percent", "31 percent"]
-    r.handle_key("nvda+shift+u")
+    r.handle_key("nvda+u")
     assert speech.spoken[-1] == "Beep"
     r.conf["speech"]["symbolLevel"] = "all"
-    r.handle_key("nvda+shift+r")
+    r.handle_key("nvda+control+r")
     assert speech.spoken[-1] == "Configuration applied" and r.conf["speech"]["symbolLevel"] == "some"
 
 
@@ -1134,9 +1134,9 @@ def test_rest_of_nvda_commands():
     r.browse_speak_row()
     assert speech.spoken[-2:] == ["Bob", "41"]
     # Braille tether and sound split cycles
-    r.handle_key("nvda+shift+t")
+    r.handle_key("nvda+control+t")
     assert speech.spoken[-1] == "Braille tethered to focus"
-    r.handle_key("nvda+command+s")
+    r.handle_key("nvda+option+s")
     assert speech.spoken[-1] == "Left"
 
 
@@ -1188,3 +1188,16 @@ def test_update_check_and_settings_panels():
     assert r.conf["virtualBuffers"]["maxLineLength"] == 120
     r.welcome()
     assert r.virtual_document and "Caps Lock" in r.buffer.text
+
+
+def test_nvda_key_combinations_keep_control():
+    from nvdamac.keyboard import gesture_name, CONTROL, OPTION, SHIFT
+    assert "nvda+" + gesture_name(1, CONTROL, 0) == "nvda+control+s"
+    assert gesture_name(125, CONTROL | OPTION, 0) == "control+option+downArrow"      # a table key, not NVDA
+    assert gesture_name(1, CONTROL | OPTION) == "nvda+s"                            # Control+Option as NVDA
+    r, speech = reader()
+    r.handle_key("nvda+control+s")
+    assert speech.spoken[-1].startswith("Synthesizer")
+    r.handle_key("escape")
+    r.handle_key("nvda+control+v")
+    assert speech.spoken[-1].startswith("Voice")

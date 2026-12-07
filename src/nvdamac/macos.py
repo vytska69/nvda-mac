@@ -292,7 +292,12 @@ def run(reader, use_keyboard=True):
         """The keyboard needs Input Monitoring; until it is allowed NVDA for Mac speaks and keeps
         trying, so the keys start working the moment the switch is turned on."""
         try:
-            holder["tap"] = KeyboardTap(reader.handle_key, reader.speech.cancel, modifier or CONTROL | OPTION,
+            # With Caps Lock as the NVDA key, Control+Option is free for NVDA's table keys
+            # (Control+Alt+arrows on Windows); without it, Control+Option is the NVDA key.
+            caps_on = caps is not None and caps.active
+            nvda_mod = 0 if caps_on and not reader.conf["keyboard"].get("useControlOptionAsNVDAModifierKey", False) \
+                else (modifier or CONTROL | OPTION)
+            holder["tap"] = KeyboardTap(reader.handle_key, reader.speech.cancel, nvda_mod,
                                         caps_lock_key=F18_KEYCODE if caps is not None and caps.active else None,
                                         on_caps_double=toggle_caps_lock if caps is not None else None)
             if not announce:
