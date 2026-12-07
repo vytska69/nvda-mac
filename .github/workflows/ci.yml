@@ -51,6 +51,16 @@ jobs:
           cat run.log
           grep -q "NVDA for Mac is running\|waiting for the" run.log
           ! grep -q "Traceback\|could not start" run.log
+      - name: What NVDA sees in System Settings (diagnostic)
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          echo "keyboard navigation: $(defaults read -g AppleKeyboardUIMode 2>/dev/null || echo unset)"
+          python tools/ax_probe.py 2>&1 | head -400
+          killall "System Settings" 2>/dev/null || true
+          defaults write -g AppleKeyboardUIMode -int 2
+          echo "=== with keyboard navigation on"
+          python tools/ax_probe.py 2>&1 | grep -- "--- after\|selected:\|trusted"
       - name: Switching synthesizers in the Settings dialog keeps NVDA alive and speaking
         run: |
           NVDAMAC_CONFIG_DIR="$(mktemp -d)" python -m nvdamac --test-synths 2>&1 | tee synths.log

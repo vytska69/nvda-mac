@@ -1,0 +1,70 @@
+"""CI diagnostic: what NVDA for Mac sees in System Settings (its tree, and the focus as Tab and the
+arrows move it). Prints, never fails."""
+import subprocess
+import sys
+import time
+
+from nvdamac import ax, keyboard
+from nvdamac.ax import Element
+from nvdamac.presentation import object_speech
+
+
+def line(element, depth):
+    try:
+        speech = object_speech(element)
+    except Exception as e:
+        speech = f"<{e}>"
+    attrs = {a: element.get(a) for a in ("AXTitle", "AXDescription", "AXValue", "AXIdentifier")}
+    attrs = {k: (str(v)[:40]) for k, v in attrs.items() if v not in (None, "")}
+    return f"{'  ' * depth}{element.role}/{element.subrole} pid={element.pid()} {attrs} -> {speech!r}"
+
+
+def dump(element, depth=0, budget=[400]):
+    if budget[0] <= 0 or depth > 14:
+        return
+    budget[0] -= 1
+    print(line(element, depth))
+    for child in element.get("AXChildren") or []:
+        dump(child, depth + 1)
+
+
+def focus_report(label):
+    focus = Element.system_wide().get("AXFocusedUIElement")
+    print(f"--- after {label}: focus", line(focus, 0) if focus is not None else None)
+    if focus is not None and focus.role in ("AXOutline", "AXTable", "AXList"):
+        rows = focus.get("AXSelectedRows") or focus.get("AXSelectedChildren") or []
+        print("    selected:", [line(r, 0) for r in rows[:1]])
+
+
+def main():
+    print("trusted:", ax.trusted(False))
+    subprocess.run(["open", "x-apple.systempreferences:com.apple.Bluetooth-Settings.extension"])
+    time.sleep(6)
+    from AppKit import NSRunningApplication
+    apps = NSRunningApplication.runningApplicationsWithBundleIdentifier_("com.apple.systempreferences")
+    if not apps:
+        print("System Settings is not running")
+        return
+    apps[0].activateWithOptions_(0)
+    time.sleep(2)
+    app = Element.application(apps[0].processIdentifier())
+    app.enable_full_tree()
+    windows = app.get("AXWindows") or []
+    print("windows:", len(windows))
+    for window in windows[:1]:
+        dump(window)
+    focus_report("open")
+    for key in ("tab", "tab", "tab", "tab", "shift+tab", "shift+tab", "shift+tab", "shift+tab",
+                "shift+tab", "downArrow", "downArrow", "tab", "tab"):
+        keyboard.post_key(key)
+        time.sleep(1.2)
+        focus_report(key)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    sys.exit(0)
