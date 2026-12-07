@@ -104,11 +104,24 @@ if grep -q "Traceback\|could not start" "$log_file"; then echo "the app failed t
 
 # Notarisation (Developer ID and the Apple ID secrets): Apple checks the app, and the ticket is
 # stapled to it, so it opens with no warning, also offline.
+# Either an App Store Connect API key (NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER) or an Apple ID with
+# an app-specific password (APPLE_ID, APPLE_APP_PASSWORD, APPLE_TEAM_ID).
 notarize() {
+  if [ -n "${NOTARY_KEY:-}" ]; then
+    printf '%s' "$NOTARY_KEY" | base64 --decode > build/notary_key.p8
+    xcrun notarytool submit "$1" --key build/notary_key.p8 --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" \
+      --wait --timeout 30m
+    local result=$?
+    rm -f build/notary_key.p8
+    return $result
+  fi
   xcrun notarytool submit "$1" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
     --password "$APPLE_APP_PASSWORD" --wait --timeout 30m
 }
-if [ -n "$identity" ] && [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+can_notarize=
+if [ -n "${NOTARY_KEY:-}" ] && [ -n "${NOTARY_KEY_ID:-}" ] && [ -n "${NOTARY_ISSUER:-}" ]; then can_notarize=1; fi
+if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then can_notarize=1; fi
+if [ -n "$identity" ] && [ -n "$can_notarize" ]; then
   ditto -c -k --keepParent "$app" build/notarize.zip
   if notarize build/notarize.zip && xcrun stapler staple "$app"; then
     notarized=1
