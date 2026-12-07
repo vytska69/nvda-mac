@@ -246,7 +246,9 @@ def _main(argv=None) -> int:
 
 def _probe_synth(name: str, language: str) -> int:
     """Child process of synth.probe: start the synthesiser, say a word, report whether sound began."""
+    import faulthandler
     import time
+    faulthandler.enable()                       # where a crash happens goes to the parent's log
     from . import synth
     speech = synth.make(name, None, None, "some", language)
     speech.speak("a", raw=True)

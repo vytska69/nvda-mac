@@ -105,6 +105,12 @@ class Combo(Control):
             return self.value_text()
         self.remember()
         self.set(values[new])
+        # A value that could not be applied (a synthesizer that fails) is passed over: the arrow goes on
+        # to the next one, as long as there is one.
+        direction = 1 if step > 0 else -1
+        while self.get() == current and 0 <= new + direction < len(values) and abs(step) == 1:
+            new += direction
+            self.set(values[new])
         return self.value_text()
 
 
