@@ -101,10 +101,15 @@ class Processor:
             sym = self.symbols.get(ident)
             if sym is None or sym.replacement is None:
                 return m.group(0)
-            if sym.level <= threshold:
-                # As NVDA: a preserved symbol stays after its name, so the voice still pauses on it.
-                return f" {sym.replacement}{m.group(0) if sym.preserve == 'always' else ''} "
-            return m.group(0) if sym.preserve in ("always", "norep") else " "
+            # NVDA's SpeechSymbolProcessor: a preserved symbol stays (after its name, so the voice still
+            # pauses on it, or alone when it has no name: "1.5" keeps its decimal point).
+            if sym.preserve == "always" or (sym.preserve == "norep" and threshold < sym.level):
+                suffix = m.group(0)
+            else:
+                suffix = " "
+            if threshold >= sym.level and sym.replacement:
+                return f" {sym.replacement}{suffix}"
+            return suffix
 
         return re.sub(r"[ \t]{2,}", " ", self.regex.sub(replace, text)).strip()
 

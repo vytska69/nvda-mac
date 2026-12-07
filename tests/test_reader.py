@@ -615,3 +615,29 @@ def test_speech_listeners_and_log_view():
     logging.getLogger("nvdamac.test").warning("something broke")
     r.cmd_view_log()
     assert r.virtual_document and any("something broke" in line for line in r.buffer.text.splitlines())
+
+
+def test_addon_store_updates_and_disable(tmp_path, monkeypatch):
+    from nvdamac import addons, addonstore
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    folder = tmp_path / "addons" / "clock"
+    (folder / "globalPlugins").mkdir(parents=True)
+    (folder / "manifest.ini").write_text('name = clock\nsummary = "Clock"\nversion = 1.2.0\ndescription = "Tells the time"\n')
+    (folder / "globalPlugins" / "clock.py").write_text(
+        "import globalPluginHandler, ui\n"
+        "class GlobalPlugin(globalPluginHandler.GlobalPlugin):\n"
+        "    __gestures = {'kb:NVDA+shift+c': 'tick'}\n"
+        "    def script_tick(self, gesture):\n"
+        "        ui.message('tick')\n")
+    store = [{"addonId": "clock", "displayName": "Clock", "addonVersionName": "1.10.0"},
+             {"addonId": "other", "displayName": "Other", "addonVersionName": "1.0"}]
+    assert addonstore.updates(store) == [store[0]]
+    assert addonstore.status(store[0]) == "Update Available" and addonstore.status(store[1]) == "Available"
+    r, speech = reader()
+    modal = addonstore.Installed(speech.speak, r, "en", run_async=lambda work, then: then(work()))
+    assert speech.spoken[-1] == "Installed add-ons Clock 1.2.0 Enabled"
+    modal.handle("d", "d")
+    assert addons.is_disabled("clock") and speech.spoken[-1] == "Disabled, pending restart"
+    assert addons.load(r) == []
+    modal.handle("d", "d")
+    assert len(addons.load(r)) == 1 and len(addons.load(r)) == 0       # loaded once only

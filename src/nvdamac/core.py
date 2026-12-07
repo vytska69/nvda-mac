@@ -969,7 +969,8 @@ class ScreenReader:
 
     def _open_installed(self):
         from . import addonstore
-        self.modal = addonstore.Installed(self.say)
+        from . import i18n
+        self.modal = addonstore.Installed(self.say, self, i18n.language, self.run_async)
 
     # Mouse and app notifications --------------------------------------------------------------------
     def mouse_moved(self, element: Any) -> None:

@@ -44,6 +44,18 @@ def gesture_name(nvda_gesture: str) -> str:
     return "+".join(sorted(mods, key=lambda m: order.get(m, 9)) + [key])
 
 
+def is_disabled(name: str) -> bool:
+    return (addons_dir() / name / ".disabled").exists()
+
+
+def set_disabled(name: str, disabled: bool) -> None:
+    marker = addons_dir() / name / ".disabled"
+    if disabled:
+        marker.touch()
+    else:
+        marker.unlink(missing_ok=True)
+
+
 def load(reader: Any) -> list:
     """Loads every add-on's global plugins and binds their gestures; returns the plugins."""
     root = addons_dir()
@@ -58,7 +70,11 @@ def load(reader: Any) -> list:
     plugins = []
     paths = [(p, None) for p in sorted(root.glob("*/globalPlugins/*.py"))] + \
             [(p, p.stem.lower()) for p in sorted(root.glob("*/appModules/*.py"))]
+    loaded = {str(p) for p in getattr(reader, "_loaded_addon_paths", [])}
     for path, app in paths:
+        if is_disabled(path.parent.parent.name) or str(path) in loaded:
+            continue
+        reader.__dict__.setdefault("_loaded_addon_paths", []).append(path)
         try:
             spec = importlib.util.spec_from_file_location(f"nvdamac_addon_{path.parent.parent.name}_{path.stem}", path)
             module = importlib.util.module_from_spec(spec)

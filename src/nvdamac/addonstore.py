@@ -67,6 +67,43 @@ def installed() -> list[str]:
     return sorted(p.name for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
 
 
+def manifest(name: str) -> dict:
+    """An installed add-on's manifest.ini (name, summary, version, author, ...)."""
+    path = addons.addons_dir() / name / "manifest.ini"
+    result = {}
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if "=" in line and not line.lstrip().startswith(("#", "[")):
+                key, _sep, value = line.partition("=")
+                result[key.strip()] = value.strip().strip('"')
+    except OSError:
+        pass
+    return result
+
+
+def version_key(version: str) -> tuple:
+    import re
+    return tuple(int(n) for n in re.findall(r"\d+", version or "")) or (0,)
+
+
+def status(addon: dict) -> str:
+    """NVDA's add-on status for a store entry: Available, Update Available, Enabled or Disabled."""
+    name = addon.get("addonId", "")
+    if name not in installed():
+        return pgettext("addonStore", "Available")
+    store_version = addon.get("addonVersionName", "")
+    if version_key(store_version) > version_key(manifest(name).get("version", "")):
+        return pgettext("addonStore", "Update Available")
+    return pgettext("addonStore", "Disabled") if addons.is_disabled(name) else pgettext("addonStore", "Enabled")
+
+
+def updates(store: list[dict]) -> list[dict]:
+    """Store entries newer than the installed add-ons."""
+    have = set(installed())
+    return [a for a in store if a.get("addonId") in have and
+            version_key(a.get("addonVersionName", "")) > version_key(manifest(a["addonId"]).get("version", ""))]
+
+
 def remove(name: str) -> None:
     shutil.rmtree(addons.addons_dir() / name, ignore_errors=True)
 
@@ -76,6 +113,8 @@ def _translate_all() -> None:
     pgettext("addonStore", "Downloading"); pgettext("addonStore", "Enabled")
     pgettext("addonStore", "Installed add-ons"); pgettext("addonStore", "Pending removal")
     pgettext("addonStore", "Install failed"); pgettext("addonStore", "Unable to download add-on: {name}")
+    pgettext("addonStore", "Available"); pgettext("addonStore", "Update Available"); pgettext("addonStore", "Disabled")
+    pgettext("addonStore", "Enabled, pending restart"); pgettext("addonStore", "Disabled, pending restart")
 
 
 class Store(Modal):
@@ -96,8 +135,7 @@ class Store(Modal):
 
     def _item(self) -> str:
         a = self.items[self.pos]
-        mark = f" {pgettext('addonStore', 'Enabled')}" if a.get("addonId") in installed() else ""
-        return (f"{a.get('displayName', '')} {a.get('addonVersionName', '')} {a.get('publisher', '')}{mark} "
+        return (f"{a.get('displayName', '')} {a.get('addonVersionName', '')} {a.get('publisher', '')} {status(a)} "
                 f"{_('{number} of {total}').format(number=self.pos + 1, total=len(self.items))}")
 
     def handle(self, gesture: str, char: str) -> bool:
@@ -131,19 +169,58 @@ class Store(Modal):
 
 
 class Installed(Modal):
-    """The installed add-ons: Up/Down, Delete removes one, Escape closes."""
+    """The installed add-ons: Up/Down, Space for the description, D disables or enables one, U updates
+    those the store has newer versions of, Delete removes one, Escape closes."""
 
-    def __init__(self, say: Callable[[str], None]):
+    def __init__(self, say: Callable[[str], None], reader: Any = None, lang: str = "en",
+                 run_async: Callable[[Callable[[], Any], Callable[[Any], None]], None] = None):
         super().__init__(say)
+        self.reader, self.lang = reader, lang
+        self.run_async = run_async or _thread_then_main
         self.items, self.pos = installed(), 0
-        say(f"{pgettext('addonStore', 'Installed add-ons')} {self.items[0] if self.items else pgettext('addonStore', 'No add-on selected.')}")
+        say(f"{pgettext('addonStore', 'Installed add-ons')} {self._item() if self.items else pgettext('addonStore', 'No add-on selected.')}")
+
+    def _item(self) -> str:
+        name = self.items[self.pos]
+        m = manifest(name)
+        state = pgettext("addonStore", "Disabled") if addons.is_disabled(name) else pgettext("addonStore", "Enabled")
+        return f"{m.get('summary', name)} {m.get('version', '')} {state}"
+
+    def _update_all(self) -> None:
+        self.say(pgettext("addonStore", "Loading add-ons..."))
+
+        def work():
+            found = updates(fetch(self.lang))
+            for addon in found:
+                install(addon)
+            return found
+
+        def done(result):
+            if isinstance(result, Exception):
+                self.say(f"{pgettext('addonStore', 'Install failed')} {result}")
+            elif not result:
+                self.say(pgettext("addonStore", "No actions available for the selected add-ons"))
+            else:
+                self.say(", ".join(f"{a.get('displayName', '')} {a.get('addonVersionName', '')}" for a in result) +
+                         " " + pgettext("addonStore", "Enabled, pending restart"))
+        self.run_async(work, done)
 
     def handle(self, gesture: str, char: str) -> bool:
         if gesture == "escape":
             self.closed = True
+        elif gesture == "u" or char.lower() == "u":
+            self._update_all()
         elif self.items and gesture in ("downArrow", "upArrow"):
             self.pos = max(0, min(len(self.items) - 1, self.pos + (1 if gesture == "downArrow" else -1)))
-            self.say(self.items[self.pos])
+            self.say(self._item())
+        elif self.items and gesture == "space":
+            self.say(manifest(self.items[self.pos]).get("description", ""))
+        elif self.items and (gesture == "d" or char.lower() == "d"):
+            name = self.items[self.pos]
+            disabled = not addons.is_disabled(name)
+            addons.set_disabled(name, disabled)
+            self.say(pgettext("addonStore", "Disabled, pending restart") if disabled
+                     else pgettext("addonStore", "Enabled, pending restart"))
         elif self.items and gesture in ("delete", "backspace", "command+backspace"):
             name = self.items.pop(self.pos)
             remove(name)

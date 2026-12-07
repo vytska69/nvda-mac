@@ -193,7 +193,9 @@ do not run.
 ### Add-on Store
 
 The NVDA menu opens NVDA's Add-on Store (addonStore.nvaccess.org): Up/Down through the add-ons,
-Space reads the description, Enter downloads, checks and installs one. Most add-ons are written for
+Space reads the description, Enter downloads, checks and installs one; each add-on says whether it is
+available, installed or has an update. In the installed add-ons, D disables or enables one, U updates
+every add-on the store has a newer version of, Delete removes one. Most add-ons are written for
 Windows; those that use only NVDA's portable API work.
 
 ## How it maps onto NVDA
