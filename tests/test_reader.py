@@ -689,3 +689,16 @@ def test_page_changes_update_browse_mode_and_keep_the_caret():
     assert r.buffer.lines[0].text == "Breaking news"
     r.handle_key("upArrow")
     assert speech.spoken[-1] == "link Home"          # still next to News, not one line off
+
+
+def test_table_headers_are_reported_when_moving():
+    root = table_page()
+    table = root.attrs["AXChildren"][1]
+    header_row = table.attrs["AXRows"][0]
+    table.attrs["AXColumnHeaderUIElements"] = header_row.attrs["AXChildren"]
+    table.attrs["AXRowHeaderUIElements"] = [row.attrs["AXChildren"][0] for row in table.attrs["AXRows"]]
+    buffer = Buffer(root)
+    buffer.quick_nav("t", True)
+    buffer.table_move(1, 0)                              # Ann
+    assert buffer.table_move(0, 1) == "Age column 2 30"
+    assert buffer.table_move(1, 0) == "Bob row 3 41"

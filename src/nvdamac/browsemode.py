@@ -292,6 +292,25 @@ def cell_coordinates(cell: Any, table: Any) -> tuple[int, int]:
     return r, c
 
 
+def header_text(cell: Any, table: Any, row: int, col: int, column: bool) -> str:
+    """The column (or row) header of a cell, as NVDA reports when table navigation changes column
+    (or row): the cell's own header elements, else the table's header for that index."""
+    from .presentation import descendant_text, name_text
+    attr = "AXColumnHeaderUIElements" if column else "AXRowHeaderUIElements"
+    headers = cell.get(attr) or []
+    if not headers:
+        table_headers = table.get(attr) or []
+        index = col if column else row
+        if 0 <= index < len(table_headers):
+            headers = [table_headers[index]]
+    texts = []
+    for h in headers:
+        if h == cell:
+            continue
+        texts.append(name_text(h) or descendant_text(h))
+    return join(t for t in texts if t)
+
+
 class Buffer:
     """The flattened page and the browse cursor in it."""
 
@@ -515,9 +534,11 @@ class Buffer:
                     self.caret = self.starts[i] + s.start
                     header = ""
                     if d_col:
-                        header = _("column %s") % (target[1] + 1)
+                        header = join((header_text(s.cell, s.table, *target, column=True),
+                                       _("column %s") % (target[1] + 1)))
                     elif d_row:
-                        header = _("row %s") % (target[0] + 1)
+                        header = join((header_text(s.cell, s.table, *target, column=False),
+                                       _("row %s") % (target[0] + 1)))
                     return join((header, self._cell_text(s.cell)))
         return _("Edge of table")
 
