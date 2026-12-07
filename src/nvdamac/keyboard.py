@@ -31,6 +31,48 @@ KEY_NAMES = {
 CONTROL_KEYS = (59, 62)   # left and right Control: on its own it silences speech, as in NVDA
 
 NVDA_MODIFIER = CONTROL | OPTION
+SYNTHETIC = 0x4E564441          # kCGEventSourceUserData of keys NVDA for Mac sends itself ("NVDA")
+KEY_CODES = {name: code for code, name in KEY_NAMES.items()}
+
+
+def parse_gesture(name: str, nvda_modifier: int = NVDA_MODIFIER) -> Optional[tuple[int, int]]:
+    """(key code, flags) for "control+shift+a", "kb:NVDA+tab", "enter"; None if the key is unknown."""
+    from .addons import gesture_name as normalise
+    *mods, key = normalise(name).split("+")
+    code = KEY_CODES.get(key)
+    if code is None:
+        return None
+    flags = 0
+    for mod in mods:
+        flags |= {"nvda": nvda_modifier, "control": CONTROL, "option": OPTION, "command": COMMAND,
+                  "shift": SHIFT}.get(mod, 0)
+    return code, flags
+
+
+def post_key(name: str, nvda_modifier: int = NVDA_MODIFIER) -> bool:
+    """Sends a key press to the focused app (keyboardHandler.KeyboardInputGesture.send)."""
+    parsed = parse_gesture(name, nvda_modifier)
+    if parsed is None:
+        return False
+    import Quartz as Q
+    code, flags = parsed
+    for down in (True, False):
+        event = Q.CGEventCreateKeyboardEvent(None, code, down)
+        Q.CGEventSetFlags(event, flags)
+        Q.CGEventSetIntegerValueField(event, Q.kCGEventSourceUserData, SYNTHETIC)
+        Q.CGEventPost(Q.kCGHIDEventTap, event)
+    return True
+
+
+def post_text(text: str) -> None:
+    """Types text into the focused app (braille input)."""
+    import Quartz as Q
+    for chunk in (text[i:i + 16] for i in range(0, len(text), 16)):
+        for down in (True, False):
+            event = Q.CGEventCreateKeyboardEvent(None, 0, down)
+            Q.CGEventKeyboardSetUnicodeString(event, len(chunk.encode("utf-16-le")) // 2, chunk)
+            Q.CGEventSetIntegerValueField(event, Q.kCGEventSourceUserData, SYNTHETIC)
+            Q.CGEventPost(Q.kCGHIDEventTap, event)
 
 
 def gesture_name(keycode: int, flags: int, nvda_modifier: int = NVDA_MODIFIER) -> Optional[str]:
@@ -79,6 +121,8 @@ class KeyboardTap:
         if event_type in (Q.kCGEventTapDisabledByTimeout, Q.kCGEventTapDisabledByUserInput):
             Q.CGEventTapEnable(self.tap, True)          # macOS turns slow taps off; turn it back on
             return event
+        if Q.CGEventGetIntegerValueField(event, Q.kCGEventSourceUserData) == SYNTHETIC:
+            return event                                 # a key NVDA for Mac sent itself
         keycode = Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode)
         flags = Q.CGEventGetFlags(event)
         if event_type == Q.kCGEventFlagsChanged:

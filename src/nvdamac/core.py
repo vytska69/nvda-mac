@@ -724,6 +724,9 @@ class ScreenReader:
             if self.braille is not None:
                 self.braille.table = louis.resolve(table, i18n.resolve(conf["general"]["language"]))
 
+        def set_input_table(table):
+            conf["braille"]["inputTable"] = table
+
         def set_level(level):
             conf["speech"]["symbolLevel"] = self.speech.symbol_level = level
 
@@ -756,6 +759,10 @@ class ScreenReader:
             Setting(_label("&Output table:"), ["auto"] + [t["file"] for t in louis.tables()],
                     conf["braille"]["translationTable"], set_table,
                     lambda v: _("Automatic ({name})").format(name=_(louis.table_name(louis.default_table(
+                        i18n.resolve(conf["general"]["language"]))))) if v == "auto" else _(louis.table_name(v))),
+            Setting(_label("&Input table:"), ["auto"] + [t["file"] for t in louis.tables(output=False)],
+                    conf["braille"]["inputTable"], set_input_table,
+                    lambda v: _("Automatic ({name})").format(name=_(louis.table_name(louis.default_input_table(
                         i18n.resolve(conf["general"]["language"]))))) if v == "auto" else _(louis.table_name(v))),
             Action(_label("View &log"), self.cmd_view_log),
             Action(_label("&Speech viewer"), self.cmd_toggle_speech_viewer),
@@ -957,11 +964,30 @@ class ScreenReader:
                 getattr(self, "browse_" + command)()
             elif command in ("previous_line", "next_line"):
                 self.handle_key("upArrow" if command == "previous_line" else "downArrow")
+        elif block == braille.BLK_PASSDOTS:
+            self._braille_input().dots(argument & 0xFF, bool(argument & braille.DOT_SPACE))
+        elif block == braille.BLK_PASSCHAR and self.type_text is not None:
+            self.type_text(chr(argument))
         elif block == braille.BLK_ROUTE and self.browse_mode and self.braille is not None:
             # Routing key: the caret to that cell's character, and activate what is there.
             line_start = self.buffer.starts[self.buffer.index]
             self.buffer.caret = min(line_start + self.braille.source_index(argument), len(self.buffer.text) - 1)
             self.browse_activate()
+
+    type_text: Optional[Callable[[str], None]] = None      # set by macos.run
+    send_key: Optional[Callable[[str], None]] = None
+
+    def _braille_input(self):
+        from . import i18n, louis
+        from .brailleinput import BrailleInput
+        table = louis.resolve(self.conf["braille"]["inputTable"], i18n.resolve(self.conf["general"]["language"]), input=True)
+        current = getattr(self, "_braille_input_state", None)
+        if current is None or current.table != table:
+            current = self._braille_input_state = BrailleInput(
+                table, lambda text: self.type_text and self.type_text(text),
+                lambda key: self.send_key and self.send_key(key),
+                lambda text: self.speech.speak(text, raw=True))
+        return current
 
     def _open_store(self):
         from . import addonstore, i18n

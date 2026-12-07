@@ -20,7 +20,8 @@ PATHS = ("/opt/homebrew/lib/libbrlapi.dylib", "/usr/local/lib/libbrlapi.dylib", 
 
 # BrlAPI key codes (brlapi_keycodes.h, brl_cmds.h): commands are TYPE_CMD | block << 16 | argument.
 KEY_TYPE_MASK, KEY_TYPE_CMD = 0xE0000000, 0x20000000
-BLK_BASIC, BLK_ROUTE = 0, 1
+BLK_BASIC, BLK_ROUTE, BLK_PASSCHAR, BLK_PASSDOTS = 0, 1, 0x20, 0x22
+DOT_SPACE = 0x100                  # BRLAPI_DOTC: the space bar was part of the chord
 CMD_LNUP, CMD_LNDN, CMD_TOP, CMD_BOT, CMD_FWINLT, CMD_FWINRT = 1, 2, 9, 10, 23, 24
 
 

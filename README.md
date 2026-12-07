@@ -149,6 +149,10 @@ braille tables, contracted or not (NVDA+N › Output table; "Automatic" picks th
 the language, e.g. Lithuanian 6 dot, Unified English Braille grade 1). Routing keys follow the
 contractions back to the right character.
 
+Braille input: type on the display's braille keys and the text goes to the focused app, translated
+back with the input table (NVDA+N › Input table). Uncontracted tables type each cell at once;
+contracted ones type the word on Space. Dot 7 erases, dot 8 is Enter.
+
 ### Configuration profiles and gestures
 
 Settings live in `~/Library/Application Support/nvda-mac/nvda.json`. NVDA+N › Configuration

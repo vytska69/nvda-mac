@@ -184,7 +184,10 @@ def run(reader, use_keyboard=True):
         if not m:
             return None
         return int(m.group(1)), "AC Power" in out
+    from .keyboard import post_key, post_text
     reader.clipboard_text = clipboard_text
+    reader.type_text = post_text
+    reader.send_key = lambda name: post_key(name, modifier or CONTROL | OPTION)
     reader.battery_status = battery_status
     reader.run_async = addonstore._thread_then_main
     apps.start()

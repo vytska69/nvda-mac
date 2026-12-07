@@ -641,3 +641,34 @@ def test_addon_store_updates_and_disable(tmp_path, monkeypatch):
     assert addons.load(r) == []
     modal.handle("d", "d")
     assert len(addons.load(r)) == 1 and len(addons.load(r)) == 0       # loaded once only
+
+
+def test_braille_input_back_translates_typed_cells():
+    import pytest
+    from nvdamac import braille, louis
+    if louis.get() is None:
+        pytest.skip("needs liblouis")
+    r, speech = reader()
+    typed, keys = [], []
+    r.type_text, r.send_key = typed.append, keys.append
+    r.conf["braille"]["inputTable"] = "en-ueb-g1.ctb"
+    for dots in (0x07, 0x01, 0x1E):              # l a t (dots 123, 1, 2345) on an uncontracted table
+        r.braille_key(braille.BLK_PASSDOTS, dots)
+    r.braille_key(braille.BLK_PASSDOTS, braille.DOT_SPACE)
+    assert "".join(typed) == "lat "
+    r.conf["braille"]["inputTable"] = "en-ueb-g2.ctb"
+    typed.clear()
+    r.braille_key(braille.BLK_PASSDOTS, 0x2E)     # dots 2346: "the" in grade 2
+    assert typed == []
+    r.braille_key(braille.BLK_PASSDOTS, braille.DOT_SPACE)
+    assert "".join(typed) == "the "
+    r.braille_key(braille.BLK_PASSDOTS, 0x80)     # dot 8: Enter
+    assert keys == ["enter"]
+
+
+def test_parse_gesture_for_sending_keys():
+    from nvdamac.keyboard import CONTROL, OPTION, SHIFT, COMMAND, parse_gesture
+    assert parse_gesture("enter") == (36, 0)
+    assert parse_gesture("kb:NVDA+shift+tab") == (48, CONTROL | OPTION | SHIFT)
+    assert parse_gesture("kb:windows+c") == (8, COMMAND)
+    assert parse_gesture("kb:applications") is None

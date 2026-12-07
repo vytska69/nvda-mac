@@ -41,9 +41,22 @@ def default_table(language: str) -> str:
     return catalogue()["default"]
 
 
-def resolve(table: Optional[str], language: str) -> str:
+def default_input_table(language: str) -> str:
+    lang = (language or "en").replace("-", "_")
+    for candidate in (lang, lang.split("_")[0]):
+        for t in catalogue()["tables"]:
+            if candidate in t.get("inputForLangs", []):
+                return t["file"]
+    return catalogue()["default"]
+
+
+def is_contracted(file_name: str) -> bool:
+    return any(t["file"] == file_name and t.get("contracted") for t in catalogue()["tables"])
+
+
+def resolve(table: Optional[str], language: str, input: bool = False) -> str:
     if not table or table == "auto":
-        return default_table(language)
+        return default_input_table(language) if input else default_table(language)
     return catalogue()["renamed"].get(table, table)
 
 
@@ -68,6 +81,22 @@ class Louis:
         self.lib.lou_translate.argtypes = [ctypes.c_char_p, ctypes.c_void_p, IP, ctypes.c_void_p, IP,
                                            ctypes.c_void_p, ctypes.c_char_p, IP, IP, IP, ctypes.c_int]
         self.lib.lou_translate.restype = ctypes.c_int
+
+    def back_translate(self, table: str, dots: list[int]) -> str:
+        """Text for braille cells typed on a display (dots: bit 0 = dot 1 ... bit 7 = dot 8)."""
+        if not dots:
+            return ""
+        in_buf = (self.wchar * len(dots))(*[0x8000 | d for d in dots])
+        room = len(dots) * 8 + 16
+        out_buf = (self.wchar * room)()
+        n, out_len = ctypes.c_int(len(dots)), ctypes.c_int(room)
+        fn = self.lib.lou_backTranslateString
+        fn.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.c_void_p,
+                       ctypes.POINTER(ctypes.c_int), ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        if not fn(f"{PATTERNS},{table}".encode(), in_buf, ctypes.byref(n), out_buf, ctypes.byref(out_len),
+                  None, None, DOTS_IO):
+            raise ValueError(f"liblouis could not back-translate with {table}")
+        return bytes(out_buf)[:out_len.value * self.char_size].decode(self.encoding, "replace")
 
     def translate(self, table: str, text: str, cursor: int = -1) -> tuple[str, list[int]]:
         """(Unicode braille, the text offset each cell came from)."""
