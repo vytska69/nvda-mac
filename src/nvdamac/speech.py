@@ -20,7 +20,8 @@ class BaseSpeech:
         self.symbol_level = symbol_level
 
     def prepare(self, text: str, level: Optional[str] = None) -> str:
-        return symbols.process(text, level or self.symbol_level)
+        from . import speechdict
+        return symbols.process(speechdict.process(text), level or self.symbol_level)
 
     def speak(self, text: str, interrupt: bool = True, done: Optional[Callable[[], None]] = None) -> None:
         raise NotImplementedError

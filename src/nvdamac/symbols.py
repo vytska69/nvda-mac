@@ -120,12 +120,18 @@ class Processor:
 def processor(lang: str) -> Processor:
     sources = []
     for candidate in ("en", lang.split("_")[0], lang):
-        path = i18n.LOCALE_DIR / candidate / "symbols.dic"
-        if path.exists():
-            text = path.read_text(encoding="utf-8").lstrip("\ufeff")
-            if text not in sources:
-                sources.append(text)
+        # Later sources win: the Unicode Consortium's names (nvda-cldr) first, NVDA's own symbols
+        # over them, as NVDA ranks them; each language over English.
+        for name in ("cldr.dic", "symbols.dic") if INCLUDE_CLDR else ("symbols.dic",):
+            path = i18n.LOCALE_DIR / candidate / name
+            if path.exists():
+                text = path.read_text(encoding="utf-8").lstrip("\ufeff")
+                if text not in sources:
+                    sources.append(text)
     return Processor(sources)
+
+
+INCLUDE_CLDR = True
 
 
 def process(text: str, level: str = "some", lang: Optional[str] = None) -> str:

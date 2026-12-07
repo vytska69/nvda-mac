@@ -20,7 +20,7 @@ jobs:
       - name: macOS modules import and the command line starts
         # CI has no Accessibility permission, so this only checks the PyObjC side loads.
         run: |
-          python -c "import nvdamac.ax, nvdamac.keyboard, nvdamac.macos, nvdamac.speech, nvdamac.espeak, nvdamac.braille, nvdamac.addons; print('imports ok')"
+          python -c "import nvdamac.ax, nvdamac.keyboard, nvdamac.macos, nvdamac.speech, nvdamac.espeak, nvdamac.braille, nvdamac.addons, nvdamac.addonstore, nvdamac.ocr, nvdamac.review, nvdamac.speechdict; print('imports ok')"
           bash tools/make_app.sh && ls "dist/NVDA for Mac.app/Contents/MacOS"
           nvdamac --help
           python -c "from nvdamac.speech import Speech; s = Speech('en-US'); s.speak('hello'); print('speech ok')"

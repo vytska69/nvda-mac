@@ -20,6 +20,8 @@ KEY_NAMES = {
     12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t", 18: "1", 19: "2", 20: "3", 21: "4",
     22: "6", 23: "5", 25: "9", 26: "7", 28: "8", 29: "0", 31: "o", 32: "u", 34: "i", 35: "p",
     37: "l", 38: "j", 40: "k", 45: "n", 46: "m",
+    24: "equals", 27: "minus", 30: "rightBracket", 33: "leftBracket", 39: "quote", 41: "semicolon",
+    42: "backslash", 43: "comma", 44: "slash", 47: "period", 50: "grave",
     36: "enter", 48: "tab", 49: "space", 51: "backspace", 53: "escape", 117: "delete",
     115: "home", 119: "end", 116: "pageUp", 121: "pageDown",
     123: "leftArrow", 124: "rightArrow", 125: "downArrow", 126: "upArrow",

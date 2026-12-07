@@ -67,7 +67,9 @@ class Apps(NSObject):
         if pid not in self.observers:
             self._observe(pid, element)
         if announce:
-            self.reader.app_activated(element, app.localizedName() or "")
+            url = app.executableURL()
+            module = url.lastPathComponent().split(".")[0] if url is not None else ""
+            self.reader.app_activated(element, app.localizedName() or "", module)
         focus = element.get("AXFocusedUIElement")
         if focus is not None:
             self.reader.focus_changed(focus)
@@ -158,6 +160,18 @@ def run(reader, use_keyboard=True):
     for part in reader.conf["keyboard"]["nvdaModifier"].split("+"):
         modifier |= masks.get(part.strip(), 0)
     tap = KeyboardTap(reader.handle_key, reader.speech.cancel, modifier or CONTROL | OPTION) if use_keyboard else None
+    from . import addonstore, ocr
+
+    def recognize(element):
+        frame = ocr.element_frame(element)
+        window = element.get("AXWindow")
+        if (frame is None or frame[2] * frame[3] < 100) and window is not None:
+            frame = ocr.element_frame(window)
+        if frame is None:
+            raise ValueError("no position on screen")
+        return ocr.recognize(frame)
+    reader.ocr_recognize = recognize
+    reader.run_async = addonstore._thread_then_main
     apps.start()
     try:
         mouse = Mouse(reader)

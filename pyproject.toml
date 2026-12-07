@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nvdamac"
-version = "0.3.0"
+version = "0.4.0"
 description = "NVDA-style screen reader for macOS, on the macOS Accessibility API"
 readme = "README.md"
 license = { text = "GPL-2.0-or-later" }
@@ -15,6 +15,7 @@ dependencies = [
     "pyobjc-framework-ApplicationServices>=10",
     "pyobjc-framework-Quartz>=10",
     "pyobjc-framework-AVFoundation>=10",
+    "pyobjc-framework-Vision>=10",
 ]
 
 [project.optional-dependencies]

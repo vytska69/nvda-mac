@@ -1,3 +1,3 @@
 """NVDA for Mac: an NVDA-style screen reader on the macOS Accessibility API."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

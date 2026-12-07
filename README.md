@@ -6,7 +6,7 @@ edit fields read by character, word and line as the caret moves, and everything 
 NVDA's own words in every language NVDA is translated into. It runs on the public macOS
 Accessibility API (`AXUIElement`, `AXObserver`) and speaks with the system voices.
 
-Status: **early (0.3)**. It runs and is tested off a Mac with fake elements and on macOS CI, but has
+Status: **early (0.4)**. It runs and is tested off a Mac with fake elements and on macOS CI, but has
 not yet been used with real apps; expect bugs, and please report them.
 
 ## Install and run
@@ -81,7 +81,7 @@ top (say all), as NVDA does.
 |---|---|
 | Control | stop speech |
 | NVDA+Down arrow, NVDA+A | say all |
-| NVDA+Up arrow, NVDA+L | current line |
+| NVDA+Up arrow | current line |
 | NVDA+Tab | current focus |
 | NVDA+T | window title |
 | NVDA+F12 | time |
@@ -89,9 +89,12 @@ top (say all), as NVDA does.
 | NVDA+P | punctuation level |
 | NVDA+2 | speak typed characters on / off |
 | NVDA+3 | speak typed words on / off |
-| NVDA+Period | current character; twice: its description ("Alfa") |
+| NVDA+U / I / O | review cursor: previous / current / next line of the navigator object |
+| NVDA+J / K / L | review cursor: previous / current / next word |
+| NVDA+Comma / Period / Slash | review cursor: previous / current / next character; Period twice: its description ("Alfa") |
+| NVDA+R | recognise text (OCR) in the navigator object or its window; read the result with the arrows, Escape closes |
 | NVDA+M | mouse tracking on / off |
-| NVDA+N | NVDA menu: settings (language, voice, rate, punctuation, typing echo, mouse tracking, say all on load), save, exit. Up/Down, Left/Right to change, Enter, Escape |
+| NVDA+N | NVDA menu: settings (language, voice, rate, punctuation, typing echo, mouse tracking, say all on load), installed add-ons, the Add-on Store, save, exit. Up/Down, Left/Right to change, Enter, Escape |
 | NVDA+Shift+Up / Down | navigator object: parent / first child |
 | NVDA+Shift+Left / Right | navigator object: previous / next |
 | NVDA+Shift+O | report the navigator object |
@@ -103,6 +106,21 @@ In edit fields the arrows read as the caret moves: characters, words with Option
 Up/Down; selections are spoken, and typed characters and words are echoed. Capitals are spoken at a
 higher pitch. With the mouse, what is under the pointer is read. Announcements apps make
 (`AXAnnouncementRequested`) and live regions on web pages are read as they come.
+
+Emoji and other Unicode symbols are read by name in every language, from the Unicode Consortium's
+CLDR data as NVDA does (nvaccess/nvda-cldr).
+
+### Speech dictionaries
+
+NVDA's format and file: `~/Library/Application Support/nvda-mac/speechDicts/default.dic`, one entry
+per line, `pattern<TAB>replacement<TAB>case sensitive (0/1)<TAB>type` (0 anywhere, 1 regular
+expression, 2 whole word, 3 part of word, 4 start of word, 5 end of word). An NVDA user's
+`default.dic` can be copied over as it is.
+
+### OCR
+
+NVDA+R recognises text with Apple's Vision framework (NVDA's Windows OCR and the nvda-ocr add-on).
+macOS asks for **Screen Recording** permission the first time.
 
 ### Braille
 
@@ -125,6 +143,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         ui.message("Hello")
 ```
 
+App modules go in `.../addons/<name>/appModules/<app>.py`, named after the app's executable in
+lower case (`safari.py`, `mail.py`); their gestures work only in that app.
+
+### Add-on Store
+
+The NVDA menu opens NVDA's Add-on Store (addonStore.nvaccess.org): Up/Down through the add-ons,
+Space reads the description, Enter downloads, checks and installs one. Most add-ons are written for
+Windows; those that use only NVDA's portable API work.
+
 ## How it maps onto NVDA
 
 NVDA is Python, but its bottom layer is Windows (IAccessible2, UIA, MSAA, Win32 hooks,
@@ -146,6 +173,11 @@ dictionaries are used unchanged.
 | `braille` | `braille.py` (BRLTTY's BrlAPI) |
 | `addonHandler`, `globalPluginHandler` | `addons.py` |
 | elements list, find, NVDA menu, settings | `modes.py` (spoken, no dialogs) |
+| `review` (review cursor) | `review.py` |
+| `speechDictHandler` | `speechdict.py` |
+| `contentRecog` (OCR), nvda-ocr | `ocr.py` (Vision) |
+| `addonStore`, nvaccess/addon-datastore | `addonstore.py` |
+| nvaccess/nvda-cldr | `locale/*/cldr.dic`, `tools/import_cldr.py` |
 | `config` | `config.py` |
 
 Apps that hide their accessibility tree from assistive apps other than VoiceOver are asked for it
@@ -160,6 +192,11 @@ translations, plus `symbols.dic` and `characterDescriptions.dic`, from an NVDA c
 ```sh
 git clone --depth 1 https://github.com/nvaccess/nvda ../nvda
 python3 tools/import_nvda_locale.py ../nvda
+# emoji and symbol names: nvda-cldr's locale map and CLDR's annotations
+git clone --depth 1 https://github.com/nvaccess/nvda-cldr ../nvda-cldr
+git clone --depth 1 --filter=blob:none --sparse https://github.com/unicode-org/cldr ../cldr
+git -C ../cldr sparse-checkout set common/annotations common/annotationsDerived
+python3 tools/import_cldr.py ../nvda-cldr ../cldr
 ```
 
 Any new spoken message should be NVDA's own English message, so NVDA's translations apply to it.

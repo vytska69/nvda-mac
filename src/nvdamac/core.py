@@ -29,7 +29,6 @@ GLOBAL_GESTURES = {
     "nvda+downArrow": "say_all",
     "nvda+a": "say_all",
     "nvda+upArrow": "report_current_line",
-    "nvda+l": "report_current_line",
     "nvda+space": "toggle_browse_mode",
     "nvda+f5": "refresh_buffer",
     "nvda+p": "cycle_symbol_level",
@@ -53,6 +52,10 @@ GLOBAL_GESTURES = {
     "nvda+command+leftArrow": "table_previous_column",
     "nvda+command+downArrow": "table_next_row",
     "nvda+command+upArrow": "table_previous_row",
+    "nvda+r": "ocr",
+    "nvda+u": "review_previous_line", "nvda+i": "review_current_line", "nvda+o": "review_next_line",
+    "nvda+j": "review_previous_word", "nvda+k": "review_current_word", "nvda+l": "review_next_word",
+    "nvda+comma": "review_previous_character", "nvda+slash": "review_next_character",
 }
 
 # Browse mode keys, no NVDA key: arrows read the page as in NVDA on Windows.
@@ -82,7 +85,8 @@ def _translate_all() -> None:
     _("Speak typed characters {mode}"); _("on"); _("off"); _("Refreshed")
     pgettext("symbolLevel", "none"); pgettext("symbolLevel", "some"); pgettext("symbolLevel", "most")
     pgettext("symbolLevel", "all"); _("Mouse tracking on"); _("Mouse tracking off")
-    _("Speak typed words {mode}"); _("cap %s"); _("Configuration saved")
+    _("Speak typed words {mode}"); _("cap %s"); _("Configuration saved"); _("Recognizing")
+    _("Add-on Store"); pgettext("addonStore", "Installed add-ons")
 
 
 class ScreenReader:
@@ -109,6 +113,12 @@ class ScreenReader:
         self.braille = None              # braille.Display, when one is connected
         self.addon_gestures: dict = {}   # gesture -> callable, from add-ons
         self.save_config: Callable[[], None] = lambda: None
+        self.review = None               # review cursor, made from the navigator when first used
+        self.virtual_document = False    # the buffer is an OCR result, not a page
+        self.app_name = ""               # the frontmost app, for add-on app modules
+        self.app_gestures: dict = {}     # app name -> {gesture: callable}
+        self.ocr_recognize = None        # (element) -> lines; set by macos.run
+        self.run_async = None            # (work, then); set by macos.run
 
     # Helpers ------------------------------------------------------------------------------------
     @property
@@ -131,6 +141,9 @@ class ScreenReader:
         if element is None:
             return
         self.focus = self.navigator = element
+        self.review = None
+        if self.virtual_document:
+            self.buffer, self.virtual_document = None, False
         web = web_area_of(element)
         if web is None:
             self.buffer, self.focus_mode = None, False
@@ -204,7 +217,8 @@ class ScreenReader:
             if rng is not None and isinstance(text, str):
                 self.selections = {element: (rng, text)}
 
-    def app_activated(self, app: Any, name: str) -> None:
+    def app_activated(self, app: Any, name: str, module: str = "") -> None:
+        self.app_name = (module or name).lower()
         self.say(name)
 
     # Keys -----------------------------------------------------------------------------------------
@@ -219,7 +233,7 @@ class ScreenReader:
             if self.modal.closed:
                 self.modal = None
             return used
-        addon = self.addon_gestures.get(gesture)
+        addon = self.app_gestures.get(self.app_name, {}).get(gesture) or self.addon_gestures.get(gesture)
         if addon is not None:
             try:
                 addon()
@@ -231,6 +245,11 @@ class ScreenReader:
             log.info("gesture %s -> %s", gesture, command)
             getattr(self, "cmd_" + command)()
             return True
+        if self.virtual_document and gesture == "escape":
+            self.buffer, self.virtual_document = None, False
+            if self.focus is not None:
+                self.say(object_speech(self.focus))
+            return True
         if self.buffer is not None:
             if self.browse_mode:
                 if self._browse_key(gesture):
@@ -239,6 +258,7 @@ class ScreenReader:
                 self.focus_mode = False
                 self.say(_("Browse mode"))
                 return True
+
         self._echo(gesture, char)
         return False
 
@@ -282,6 +302,7 @@ class ScreenReader:
 
     # Browse mode commands ---------------------------------------------------------------------
     def _speak_line_text(self, text: str) -> None:
+        self.review = None
         if text:
             self.say(text)
             self._sync_focus_navigator()
@@ -500,7 +521,9 @@ class ScreenReader:
     def cmd_report_current_character(self):
         """The character at the caret; pressed twice quickly, its description ("alfa")."""
         char = ""
-        if self.browse_mode:
+        if self.review is not None:
+            char = self.review.char()
+        elif self.browse_mode:
             char = self.buffer.char()
         elif self.focus is not None and self.focus.role in TEXT_ROLES:
             rng = self.focus.get_range("AXSelectedTextRange")
@@ -579,10 +602,80 @@ class ScreenReader:
                     flag("mouse", "enableMouseTracking"), on_off),
             Setting(_label("Automatic &Say All on page load"), [True, False],
                     conf["virtualBuffers"]["autoSayAllOnPageLoad"], flag("virtualBuffers", "autoSayAllOnPageLoad"), on_off),
+            Action(pgettext("addonStore", "Installed add-ons"), self._open_installed),
+            Action(_("Add-on Store"), self._open_store),
             Action(_label("&Save configuration"), lambda: (self.save_config(), self.say(_("Configuration saved")))),
             Action(_label("E&xit"), self.cmd_quit),
         ]
         self.modal = Menu(self.say, items)
+
+    # Review cursor and OCR --------------------------------------------------------------------------
+    def _review(self):
+        from .review import Review, object_text
+        if self.review is None:
+            if self.browse_mode:
+                self.review = Review(self.buffer.text, self.buffer.caret)
+            elif self.navigator is not None:
+                self.review = Review(object_text(self.navigator))
+            else:
+                self.review = Review("")
+        return self.review
+
+    def _review_say(self, result: Optional[str], edge: str, char: bool = False) -> None:
+        if result is None:
+            self.say(_(edge))
+        elif char:
+            self.speech.speak_character(result if result != "\n" else "")
+            if result in ("", "\n"):
+                self.say(_("blank"))
+        else:
+            self.say(result if result.strip() else _("blank"))
+
+    def cmd_review_previous_line(self): self._review_say(self._review().previous_line(), "Top")
+    def cmd_review_current_line(self): self._review_say(self._review().line(), "blank")
+    def cmd_review_next_line(self): self._review_say(self._review().next_line(), "Bottom")
+    def cmd_review_previous_word(self): self._review_say(self._review().previous_word(), "Top")
+    def cmd_review_current_word(self): self._review_say(self._review().word(), "blank")
+    def cmd_review_next_word(self): self._review_say(self._review().next_word(), "Bottom")
+    def cmd_review_previous_character(self): self._review_say(self._review().previous_char(), "Top", char=True)
+    def cmd_review_next_character(self): self._review_say(self._review().next_char(), "Bottom", char=True)
+
+    def cmd_ocr(self):
+        """NVDA+R: recognise the text of the navigator object (or its window) and read it in browse mode."""
+        target = self.navigator or self.focus
+        if target is None or self.ocr_recognize is None:
+            return
+        self.say(_("Recognizing"))
+
+        def done(lines):
+            if isinstance(lines, Exception):
+                self.say(str(lines))
+                return
+            self.show_document([l for l in lines if l.strip()])
+        work = lambda: self.ocr_recognize(target)  # noqa: E731
+        if self.run_async:
+            self.run_async(work, done)
+        else:
+            try:
+                done(work())
+            except Exception as e:
+                done(e)
+
+    def show_document(self, lines: list[str]) -> None:
+        """A text document in browse mode (an OCR result): arrows read it, Escape leaves."""
+        from .browsemode import Line, Segment
+        doc = [Line(text, [Segment(0, len(text), None)]) for text in lines] or [Line("", [Segment(0, 0, None, prefix=_("blank"))])]
+        self.buffer = Buffer(None, doc)
+        self.focus_mode, self.virtual_document = False, True
+        self.say(self.buffer.line())
+
+    def _open_store(self):
+        from . import addonstore, i18n
+        self.modal = addonstore.Store(self.say, self, i18n.language, self.run_async)
+
+    def _open_installed(self):
+        from . import addonstore
+        self.modal = addonstore.Installed(self.say)
 
     # Mouse and app notifications --------------------------------------------------------------------
     def mouse_moved(self, element: Any) -> None:

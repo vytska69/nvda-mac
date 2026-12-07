@@ -5,7 +5,8 @@ and character dictionaries, browse mode (arrows, quick navigation, inline links 
 elements list, find, say all), focus mode, caret reading in edit fields, typed characters and
 words, capital pitch, character descriptions, object navigation, mouse tracking, announcements and
 live regions, the NVDA menu with settings, eSpeak NG, braille through BRLTTY, NVDA global plugins,
-an app bundle.
+an app bundle, the review cursor, OCR (Vision), speech dictionaries, emoji names (CLDR), the
+Add-on Store, app modules.
 
 Next, roughly in order:
 
@@ -17,9 +18,9 @@ Next, roughly in order:
 3. **Speech.** Speech dictionaries, synthesiser choice in the menu, rate boost, say all by sentence.
 4. **Braille.** Scrolling and routing keys, contracted braille through liblouis tables, NVDA's own
    display drivers for displays BRLTTY lacks.
-5. **Review cursor** (NVDA's review modes), the **review of the screen**, OCR.
+5. **Review**: NVDA's screen review mode (flat review of the whole window).
 6. **Settings dialogs** as real windows, NVDA's input gestures dialog, configuration profiles.
-7. **Add-ons**: app modules (per-app plugins), more of NVDA's API, the add-on store.
+7. **Add-ons**: more of NVDA's API (NVDAObjects overlay classes, event_ handlers), add-on updates.
 
 Known limits of macOS: some of what VoiceOver uses is undocumented; a few apps expose their elements
 only to VoiceOver; `AXEnhancedUserInterface` changes window animations in some apps.

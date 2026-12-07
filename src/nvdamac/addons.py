@@ -1,4 +1,6 @@
-"""NVDA add-ons: global plugins from ~/Library/Application Support/nvda-mac/addons/<name>/globalPlugins.
+"""NVDA add-ons: global plugins and app modules from
+~/Library/Application Support/nvda-mac/addons/<name>/globalPlugins and .../appModules (an app module
+is named after the app's executable, lower case: safari.py, mail.py; its gestures work in that app).
 
 The parts of NVDA's add-on API that do not depend on Windows are provided as modules of the same
 names (`globalPluginHandler`, `ui`, `api`, `speech`, `scriptHandler`), so a plugin such as
@@ -75,7 +77,16 @@ def _install_api(reader: Any) -> None:
     script_handler.script = script
     add_on_handler = types.ModuleType("addonHandler")
     add_on_handler.initTranslation = lambda: None
-    for module in (gph, ui, api, speech, script_handler, add_on_handler):
+    class AppModule:
+        def __init__(self, processID=0, appName=""):
+            self.processID, self.appName = processID, appName
+
+        def terminate(self):
+            pass
+
+    amh = types.ModuleType("appModuleHandler")
+    amh.AppModule = AppModule
+    for module in (gph, amh, ui, api, speech, script_handler, add_on_handler):
         sys.modules[module.__name__] = module
 
 
@@ -90,12 +101,14 @@ def load(reader: Any) -> list:
         from .i18n import _
         builtins._ = _
     plugins = []
-    for path in sorted(root.glob("*/globalPlugins/*.py")):
+    paths = [(p, None) for p in sorted(root.glob("*/globalPlugins/*.py"))] + \
+            [(p, p.stem.lower()) for p in sorted(root.glob("*/appModules/*.py"))]
+    for path, app in paths:
         try:
             spec = importlib.util.spec_from_file_location(f"nvdamac_addon_{path.parent.parent.name}_{path.stem}", path)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
-            plugin = module.GlobalPlugin()
+            plugin = module.AppModule(0, app) if app else module.GlobalPlugin()
         except Exception:
             log.exception("add-on %s failed to load", path)
             continue
@@ -108,9 +121,10 @@ def load(reader: Any) -> list:
             func = getattr(plugin, attr)
             for g in getattr(func, "__nvdamac_gestures__", []):
                 gestures[g] = attr[len("script_"):] if attr.startswith("script_") else attr
+        target = reader.app_gestures.setdefault(app, {}) if app else reader.addon_gestures
         for gesture, script_name in gestures.items():
             func = getattr(plugin, f"script_{script_name}", None)
             if func is not None:
-                reader.addon_gestures[gesture_name(gesture)] = lambda func=func: func(None)
+                target[gesture_name(gesture)] = lambda func=func: func(None)
         log.info("add-on %s: %d gestures", path, len(gestures))
     return plugins

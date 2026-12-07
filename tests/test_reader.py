@@ -341,3 +341,94 @@ def test_mouse_and_announcements():
     assert speech.spoken[-1] == "Download complete"
     r.live_region_changed(Fake("AXGroup", [text("3 new messages")]))
     assert speech.spoken[-1] == "3 new messages"
+
+
+def test_emoji_names_from_cldr():
+    assert symbols.process("Hi 😀", "none", "en") == "Hi grinning face"
+    assert "veidas" in symbols.process("😀", "none", "lt")
+    assert symbols.process("Hello, add-on", "some", "en") == "Hello, add-on"   # NVDA's symbols win
+
+
+def test_speech_dictionary(tmp_path, monkeypatch):
+    from nvdamac import speechdict
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "speechDicts").mkdir()
+    (tmp_path / "speechDicts" / "default.dic").write_text(
+        "# NVDA format\nNVDA\tN V D A\t1\t2\ncolou?r\tkolor\t0\t1\n", encoding="utf-8")
+    assert speechdict.process("NVDA likes colour, nvdax") == "N V D A likes kolor, nvdax"
+    speech = LogSpeech(echo=False)
+    speech.speak("Colour")
+    assert speech.spoken[-1] == "kolor"
+
+
+def test_review_cursor():
+    r, speech = reader()
+    r.focus_changed(Fake("AXTextArea", AXDescription="Notes", AXValue="one two\nthree four"))
+    r.handle_key("nvda+i")
+    assert speech.spoken[-1] == "one two"
+    r.handle_key("nvda+o")
+    assert speech.spoken[-1] == "three four"
+    r.handle_key("nvda+l")
+    assert speech.spoken[-1] == "four"
+    r.handle_key("nvda+slash")
+    assert speech.spoken[-1] == "o"
+    r.handle_key("nvda+u")
+    assert speech.spoken[-1] == "one two"
+    r.handle_key("nvda+u")
+    assert speech.spoken[-1] == "Top"
+
+
+def test_ocr_result_is_a_browse_document():
+    r, speech = reader()
+    r.focus_changed(Fake("AXImage", AXDescription="Scan"))
+    r.ocr_recognize = lambda element: ["Invoice 42", "", "Total 10 EUR"]
+    r.handle_key("nvda+r")
+    assert speech.spoken[-1] == "Invoice 42" and r.browse_mode
+    r.handle_key("downArrow")
+    assert speech.spoken[-1] == "Total 10 EUR"
+    r.handle_key("escape")
+    assert r.buffer is None and speech.spoken[-1] == "Scan graphic"
+
+
+def test_add_on_store_install(tmp_path, monkeypatch):
+    import hashlib, io, json, zipfile
+    from nvdamac import addonstore
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as z:
+        z.writestr("manifest.ini", "name = hello\n")
+        z.writestr("globalPlugins/hello.py", "import globalPluginHandler, ui\n"
+                   "class GlobalPlugin(globalPluginHandler.GlobalPlugin):\n"
+                   "    __gestures = {'kb:NVDA+shift+z': 'hi'}\n"
+                   "    def script_hi(self, g):\n        ui.message('hi there')\n")
+    blob = data.getvalue()
+    listing = [{"addonId": "hello", "displayName": "Hello", "addonVersionName": "1.0", "publisher": "me",
+                "description": "Says hi", "URL": "https://example.invalid/hello.nvda-addon",
+                "sha256": hashlib.sha256(blob).hexdigest()}]
+    opener = lambda url: json.dumps(listing).encode() if url.endswith(".json") else blob  # noqa: E731
+    assert addonstore.fetch("lt", opener)[0]["displayName"] == "Hello"
+    assert addonstore.install(listing[0], opener) == "hello"
+    r, speech = reader()
+    from nvdamac import addons
+    addons.load(r)
+    assert r.handle_key("nvda+shift+z") and speech.spoken[-1] == "hi there"
+    bad = dict(listing[0], sha256="00")
+    with pytest.raises(ValueError):
+        addonstore.install(bad, opener)
+
+
+def test_app_modules(tmp_path, monkeypatch):
+    from nvdamac import addons
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    d = tmp_path / "addons" / "mail" / "appModules"
+    d.mkdir(parents=True)
+    (d / "mail.py").write_text("import appModuleHandler, ui\n"
+                               "class AppModule(appModuleHandler.AppModule):\n"
+                               "    __gestures = {'kb:NVDA+shift+x': 'x'}\n"
+                               "    def script_x(self, g):\n        ui.message('in Mail')\n")
+    r, speech = reader()
+    addons.load(r)
+    r.app_activated(None, "Safari", "Safari")
+    assert not r.handle_key("nvda+shift+x")
+    r.app_activated(None, "Mail", "Mail")
+    assert r.handle_key("nvda+shift+x") and speech.spoken[-1] == "in Mail"
