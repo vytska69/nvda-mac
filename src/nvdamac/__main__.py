@@ -263,9 +263,12 @@ def _probe_synth(name: str, language: str) -> int:
 def _test_synths() -> int:
     """For CI: the Settings dialog's synthesizer combo box moved through every synthesizer, as a user
     does with the arrows, speaking after each change; NVDA must stay alive and speaking."""
+    import faulthandler
+    import sys as _sys
     import time
     from .core import ScreenReader
     from .speech import Speech
+    faulthandler.enable(_sys.stderr)
     reader = ScreenReader(Speech(None, None, "some"), config.load())
     reader.open_settings(1)
     reader.handle_key("tab")

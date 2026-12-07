@@ -53,12 +53,23 @@ plutil -replace LSUIElement -bool true "$plist"                     # no Dock ic
 plutil -replace LSMinimumSystemVersion -string "13.0" "$plist"
 plutil -replace NSAppleEventsUsageDescription -string "NVDA for Mac reads the apps you use." "$plist"
 plutil -replace NSScreenCaptureUsageDescription -string "NVDA for Mac recognises text on the screen (OCR)." "$plist" 2>/dev/null || true
+# PyInstaller rewrites library search paths; PyObjC's CoreMedia/AVFoundation modules then miss the
+# system Swift libraries (@rpath/libswift*.dylib live in /usr/lib/swift), and the macOS voices fail to
+# load. Give every binary that needs them that path back.
+while IFS= read -r -d '' binary; do
+  if otool -L "$binary" 2>/dev/null | grep -q "@rpath/libswift"; then
+    install_name_tool -add_rpath /usr/lib/swift "$binary" 2>/dev/null || true
+  fi
+done < <(find "$app/Contents" -type f \( -name "*.so" -o -name "*.dylib" \) -print0)
 codesign --force --deep --sign - "$app"
 
 # The app checks itself before it is packed: its parts load, and it really starts.
 "$app/Contents/MacOS/$name" --self-test
 # Switching synthesizers the way a user does (the Settings dialog's combo box) must not crash the app.
-NVDAMAC_CONFIG_DIR="$(mktemp -d)" "$app/Contents/MacOS/$name" --test-synths 2>&1 | tee build/synths.log
+if ! NVDAMAC_CONFIG_DIR="$(mktemp -d)" "$app/Contents/MacOS/$name" --test-synths > build/synths.log 2>&1; then
+  cat build/synths.log; echo "--- app log"; cat "$HOME/Library/Logs/nvda-mac.log" 2>/dev/null | tail -60; exit 1
+fi
+cat build/synths.log
 grep -q "synth test done" build/synths.log
 log_file="$HOME/Library/Logs/nvda-mac.log"
 rm -f "$log_file"
