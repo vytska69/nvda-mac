@@ -168,6 +168,40 @@ class MacSystem:
         return self.app("com.apple.controlcenter")
 
 
+# Keyboard navigation -----------------------------------------------------------------------------
+KEYBOARD_UI_MODE = "AppleKeyboardUIMode"
+KEYBOARD_UI_CHANGED = "com.apple.KeyboardUIModeDidChangeNotification"
+
+
+def keyboard_ui_mode() -> Optional[int]:
+    import CoreFoundation as CF
+    value = CF.CFPreferencesCopyAppValue(KEYBOARD_UI_MODE, CF.kCFPreferencesAnyApplication)
+    return int(value) if value is not None else None
+
+
+def set_keyboard_ui_mode(mode: Optional[int]) -> None:
+    """macOS's "Keyboard navigation" (System Settings, Keyboard): with it on, Tab moves to every
+    control (buttons, switches, pop-up menus) as on Windows; with it off, only to text fields and
+    lists, so System Settings' pages cannot be reached from the keyboard. Running apps are told."""
+    import CoreFoundation as CF
+    CF.CFPreferencesSetAppValue(KEYBOARD_UI_MODE, mode, CF.kCFPreferencesAnyApplication)
+    CF.CFPreferencesAppSynchronize(CF.kCFPreferencesAnyApplication)
+    try:
+        from Foundation import NSDistributedNotificationCenter
+        NSDistributedNotificationCenter.defaultCenter().postNotificationName_object_userInfo_deliverImmediately_(
+            KEYBOARD_UI_CHANGED, None, None, True)
+    except Exception:
+        log.debug("keyboard navigation notification", exc_info=True)
+
+
+def keyboard_navigation_on() -> Optional[int]:
+    """Turns keyboard navigation on; returns what it was (None: never set), to put back at exit."""
+    before = keyboard_ui_mode()
+    if not before or not int(before) & 2:
+        set_keyboard_ui_mode(2)
+    return before
+
+
 # Mouse ------------------------------------------------------------------------------------------
 def mouse_position() -> tuple[float, float]:
     import Quartz as Q

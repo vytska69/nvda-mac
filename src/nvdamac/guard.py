@@ -10,7 +10,7 @@ import shlex
 import subprocess
 from typing import Optional
 
-_state = {"caps": None, "voiceover": False}
+_state = {"caps": None, "voiceover": False, "keyboard": False, "keyboard_mode": None}
 _proc: Optional[subprocess.Popen] = None
 
 
@@ -25,6 +25,10 @@ def _restart() -> None:
         steps.append(f"hidutil property --set {shlex.quote(mapping)} >/dev/null 2>&1")
     if _state["voiceover"]:
         steps.append("pgrep -x VoiceOver >/dev/null || open /System/Library/CoreServices/VoiceOver.app")
+    if _state["keyboard"]:
+        mode = _state["keyboard_mode"]
+        steps.append("defaults delete -g AppleKeyboardUIMode >/dev/null 2>&1" if mode is None
+                     else f"defaults write -g AppleKeyboardUIMode -int {int(mode)}")
     if not steps:
         _proc = None
         return
@@ -41,6 +45,12 @@ def caps_lock_original(pairs: Optional[list]) -> None:
 
 def voiceover_was_on(on: bool) -> None:
     _state["voiceover"] = on
+    _restart()
+
+
+def keyboard_mode(before) -> None:
+    """Keyboard navigation was turned on; `before` is the user's own setting (None: never set)."""
+    _state["keyboard"], _state["keyboard_mode"] = True, before
     _restart()
 
 

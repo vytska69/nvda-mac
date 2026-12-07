@@ -51,14 +51,21 @@ def main():
     app.enable_full_tree()
     windows = app.get("AXWindows") or []
     print("windows:", len(windows))
-    for window in windows[:1]:
-        dump(window)
     focus_report("open")
-    for key in ("tab", "tab", "tab", "tab", "shift+tab", "shift+tab", "shift+tab", "shift+tab",
-                "shift+tab", "downArrow", "downArrow", "tab", "tab"):
+    for key in ("tab", "tab", "tab"):
         keyboard.post_key(key)
         time.sleep(1.2)
         focus_report(key)
+    from nvdamac import system
+    print("=== keyboard navigation turned on while System Settings runs; before:", system.keyboard_navigation_on())
+    time.sleep(1)
+    for key in ("tab", "tab", "tab", "tab", "shift+tab", "shift+tab"):
+        keyboard.post_key(key)
+        time.sleep(1.2)
+        focus_report(key)
+    if "--dump" in sys.argv:
+        for window in windows[:1]:
+            dump(window)
 
 
 if __name__ == "__main__":

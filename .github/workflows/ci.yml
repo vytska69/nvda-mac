@@ -56,11 +56,8 @@ jobs:
         timeout-minutes: 6
         run: |
           echo "keyboard navigation: $(defaults read -g AppleKeyboardUIMode 2>/dev/null || echo unset)"
-          python tools/ax_probe.py 2>&1 | head -400
-          killall "System Settings" 2>/dev/null || true
-          defaults write -g AppleKeyboardUIMode -int 2
-          echo "=== with keyboard navigation on"
-          python tools/ax_probe.py 2>&1 | grep -- "--- after\|selected:\|trusted"
+          python tools/ax_probe.py 2>&1 | grep -v "^ *AX.*-> ''$" | head -300
+          defaults delete -g AppleKeyboardUIMode || true
       - name: Switching synthesizers in the Settings dialog keeps NVDA alive and speaking
         run: |
           NVDAMAC_CONFIG_DIR="$(mktemp -d)" python -m nvdamac --test-synths 2>&1 | tee synths.log

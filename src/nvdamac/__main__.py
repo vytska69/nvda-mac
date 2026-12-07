@@ -202,6 +202,18 @@ def _main(argv=None) -> int:
             from . import guard
             atexit.register(permissions.start_voiceover)
             guard.voiceover_was_on(True)              # VoiceOver comes back even if NVDA crashes
+    if not args.no_speech:
+        # Tab must reach every control, as on Windows: macOS's keyboard navigation goes on while NVDA
+        # runs (System Settings' pages are unreachable without it) and back as it was afterwards.
+        try:
+            from . import guard, system
+            before = system.keyboard_navigation_on()
+            if before is None or not int(before) & 2:
+                import atexit
+                atexit.register(system.set_keyboard_ui_mode, before)
+                guard.keyboard_mode(before)
+        except Exception:
+            logging.getLogger(__name__).exception("keyboard navigation")
 
     speech = None
     if args.no_speech:
