@@ -157,7 +157,7 @@ class AudioOutput:
 
     BUFFERS, SAMPLES = 3, 512           # 32 ms each at 16 kHz
 
-    def __init__(self, render: Callable[[int, int], int], on_idle: Callable[[], None]):
+    def __init__(self, render: Callable[[int, int], int], on_idle: Callable[[], None], sample_rate: int = SAMPLE_RATE):
         self.tb = ctypes.CDLL("/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox")
         P, V, U = ctypes.POINTER, ctypes.c_void_p, ctypes.c_uint32
         sigs = {"AudioQueueNewOutput": [P(_ASBD), _AQ_CALLBACK, V, V, V, U, P(V)],
@@ -171,7 +171,7 @@ class AudioOutput:
         self.running = False
         self.idle_buffers = 0
         # Stereo, so NVDA's sound split can put speech on one side ('lpcm', signed, packed).
-        fmt = _ASBD(SAMPLE_RATE, 0x6C70636D, 0x4 | 0x8, 4, 1, 4, 2, 16, 0)
+        fmt = _ASBD(sample_rate, 0x6C70636D, 0x4 | 0x8, 4, 1, 4, 2, 16, 0)
         self.gains = (1.0, 1.0)
         self.mono = (ctypes.c_short * self.SAMPLES)()
         self.queue = ctypes.c_void_p()

@@ -1236,3 +1236,24 @@ def test_silent_synthesizer_or_voice_is_undone():
     later[-1]()
     assert r.speech is speech and r.conf["speech"]["synth"] == "system"
     assert speech.spoken[-1] == "Could not load the eSpeak NG synthesizer."
+
+
+def test_espeak_speaks_without_crashing(tmp_path, monkeypatch):
+    import ctypes
+    import time as _t
+    import pytest
+    from nvdamac import espeak
+    if not (espeak.find_library() or ctypes.util.find_library("espeak-ng")):
+        pytest.skip("needs eSpeak NG")
+    monkeypatch.setattr(espeak, "_main", lambda func: func())
+    s = espeak.EspeakSpeech(output=False)
+    started = []
+    s.speak("Hello world. A second sentence, with a mark.", started=lambda: started.append(True))
+    end = _t.time() + 5
+    while s.render_all() < 20000 and _t.time() < end:
+        _t.sleep(0.05)
+    buf = (ctypes.c_short * 512)()
+    total = 0
+    while (n := s._render(512, ctypes.addressof(buf))) > 0:
+        total += n
+    assert total > 20000 and started == [True] and s.last_audio > 0
