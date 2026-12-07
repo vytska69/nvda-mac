@@ -1,5 +1,7 @@
 name: CI
 
+# Unit tests run on Linux (macOS minutes cost ten times as much on a private repository). The macOS
+# checks run when started by hand; the installer build runs the real app's checks too.
 on:
   push:
   pull_request:
@@ -10,7 +12,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          sudo apt-get install -y espeak-ng libespeak-ng-dev
+          python -m pip install -e '.[test]'
+          python -m nvdamac.speechplayer.build || true
+      - name: Unit tests
+        run: python -m pytest -q
+
+  macos:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
