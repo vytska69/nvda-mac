@@ -168,6 +168,7 @@ class Dialog:
             table = AppKit.NSTableView.alloc().initWithFrame_(scroll.bounds())
             column = AppKit.NSTableColumn.alloc().initWithIdentifier_("category")
             column.setWidth_(self.LIST_W - 4)
+            column.setEditable_(False)          # Tab leaves the list instead of editing a category name
             table.addTableColumn_(column)
             table.setHeaderView_(None)
             table.setDataSource_(self.controller)

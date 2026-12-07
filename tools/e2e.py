@@ -77,11 +77,12 @@ def finder_icon_view():
     for name in ("Apple.txt", "Banana report.txt", "Cherry notes.txt"):
         open(os.path.join(folder, name), "w").write("x")
     os.makedirs(os.path.join(folder, "Documents folder"))
-    subprocess.run(["open", folder])
-    time.sleep(3)
-    subprocess.run(["osascript", "-e", 'tell application "Finder" to set current view of front window to icon view',
+    subprocess.run(["osascript", "-e", f'tell application "Finder" to open (POSIX file "{folder}" as alias)',
+                    "-e", 'tell application "Finder" to set current view of front window to icon view',
+                    "-e", 'tell application "Finder" to set index of front window to 1',
+                    "-e", 'tell application "Finder" to select item 1 of front window',
                     "-e", 'tell application "Finder" to activate'])
-    time.sleep(2)
+    time.sleep(3)
     step("right arrow", "right", "list item")
     step("right arrow", "right", "list item")
     step("left arrow", "left", "list item")
