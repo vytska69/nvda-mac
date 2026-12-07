@@ -101,7 +101,7 @@ top (say all), as NVDA does.
 | NVDA+PageUp / PageDown | review mode: object, document, screen (flat review of the whole window) |
 | NVDA+R | recognise text (OCR) in the navigator object or its window; read the result with the arrows, Escape closes |
 | NVDA+M | mouse tracking on / off |
-| NVDA+N | NVDA menu: settings (language, voice, rate, punctuation, typing echo, mouse tracking, say all on load), installed add-ons, the Add-on Store, save, exit. Up/Down, Left/Right to change, Enter, Escape |
+| NVDA+N | NVDA menu: settings (synthesizer, language, voice, rate, punctuation, typing echo, mouse tracking, say all on load, braille output table), View log, Speech viewer, Braille viewer, configuration profiles, installed add-ons, the Add-on Store, save, exit. Up/Down, Left/Right to change, Enter, Escape |
 | NVDA+Shift+Up / Down | navigator object: parent / first child |
 | NVDA+Shift+Left / Right | navigator object: previous / next |
 | NVDA+Shift+O | report the navigator object |

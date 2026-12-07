@@ -601,3 +601,17 @@ def test_addon_events_overlays_and_control_types(tmp_path, monkeypatch):
     assert not r.handle_key("nvda+shift+l") or speech.spoken[-1] != "LOUD Home"
     import api
     assert api.getFocusObject().role == controlTypes.Role.LINK and api.getFocusObject().name == "Home"
+
+
+def test_speech_listeners_and_log_view():
+    import logging
+    from nvdamac.viewer import log_ring
+    r, speech = reader()
+    heard = []
+    r.speech_listeners.append(heard.append)
+    r.focus_changed(Fake("AXButton", AXTitle="OK"))
+    assert heard[-1] == "OK button"
+    logging.getLogger("nvdamac.test").addHandler(log_ring)
+    logging.getLogger("nvdamac.test").warning("something broke")
+    r.cmd_view_log()
+    assert r.virtual_document and any("something broke" in line for line in r.buffer.text.splitlines())

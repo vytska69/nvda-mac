@@ -101,7 +101,7 @@ def _translate_all() -> None:
     _("underlined"); _("There is no text on the clipboard"); _("No system battery"); _("Plugged in")
     _("Unplugged"); _("input help on. Press {gestureKeys} again to turn it off."); _("input help off")
     _("speak command keys on"); _("speak command keys off"); _("Sleep mode on"); _("Sleep mode off")
-    _("(normal configuration)"); _("Configuration profiles"); _("&New")
+    _("(normal configuration)"); _("Configuration profiles"); _("&New"); _("NVDA Log Viewer")
     ngettext("The clipboard contains a large amount of text. It is %s character long",
              "The clipboard contains a large amount of text. It is %s characters long", 2)
     ngettext("%d percent", "%d percent", 2)
@@ -145,9 +145,43 @@ class ScreenReader:
         self.base_conf = self.conf       # the normal configuration; self.conf may have a profile on top
         self.profile: Optional[str] = None
         self._last_time_report = 0.0
+        self.speech_listeners: list = []  # called with everything spoken (speech viewer)
+        self.viewers = None
+        self._hook_speech()
         self._apply_user_gestures()
 
     # Helpers ------------------------------------------------------------------------------------
+    def _hook_speech(self) -> None:
+        """Lets listeners (the speech viewer) see what the synthesiser is given."""
+        speech = self.speech
+        if getattr(speech, "_nvdamac_hooked", False):
+            return
+        original = speech.speak
+
+        def speak(text, *args, **kwargs):
+            for listener in self.speech_listeners:
+                listener(text)
+            return original(text, *args, **kwargs)
+        speech.speak = speak
+        speech._nvdamac_hooked = True
+
+    def _viewers(self):
+        if self.viewers is None:
+            from .viewer import Viewers
+            self.viewers = Viewers(self)
+            self.speech_listeners.append(self.viewers.spoken)
+        return self.viewers
+
+    def cmd_view_log(self):
+        from .viewer import log_ring
+        self.show_document([_("NVDA Log Viewer")] + list(log_ring.lines))
+
+    def cmd_toggle_speech_viewer(self):
+        self._viewers().toggle_speech()
+
+    def cmd_toggle_braille_viewer(self):
+        self._viewers().toggle_braille()
+
     @property
     def browse_mode(self) -> bool:
         return self.buffer is not None and not self.focus_mode
@@ -673,6 +707,7 @@ class ScreenReader:
             self.speech.cancel()
             speech.enabled = self.speech.enabled
             self.speech = speech
+            self._hook_speech()
             conf["speech"]["synth"], conf["speech"]["voice"] = name, None
 
         def set_voice(voice):
@@ -722,6 +757,9 @@ class ScreenReader:
                     conf["braille"]["translationTable"], set_table,
                     lambda v: _("Automatic ({name})").format(name=_(louis.table_name(louis.default_table(
                         i18n.resolve(conf["general"]["language"]))))) if v == "auto" else _(louis.table_name(v))),
+            Action(_label("View &log"), self.cmd_view_log),
+            Action(_label("&Speech viewer"), self.cmd_toggle_speech_viewer),
+            Action(_label("&Braille viewer"), self.cmd_toggle_braille_viewer),
             Action(_("Configuration profiles"), self._open_profiles),
             Action(pgettext("addonStore", "Installed add-ons"), self._open_installed),
             Action(_("Add-on Store"), self._open_store),

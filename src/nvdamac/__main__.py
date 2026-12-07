@@ -23,6 +23,11 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING,
                         format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    from .viewer import log_ring
+    for handler in logging.getLogger().handlers:
+        handler.setLevel(logging.INFO if args.verbose else logging.WARNING)
+    logging.getLogger().setLevel(logging.INFO)
+    logging.getLogger().addHandler(log_ring)          # NVDA+N > View log
 
     if args.list_languages:
         print("\n".join(i18n.available_languages()))
