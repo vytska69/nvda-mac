@@ -1326,3 +1326,15 @@ def test_finder_icon_view_reads_file_names():
     r.selection_moved(view, [icons[1]])
     assert speech.spoken[-1].startswith("Banana report dot txt list item") and "2 of 3" in speech.spoken[-1]
     assert "unavailable" not in speech.spoken[-1]
+
+
+def test_sidebar_rows_named_by_text_that_is_a_description():
+    """Newer System Settings: the row's text is a static text with a description, not a value."""
+    row = Fake("AXRow", [Fake("AXCell", [Fake("AXGroup", [Fake("AXImage"), Fake("AXStaticText", AXDescription="Wi-Fi")])])],
+               subrole="AXOutlineRow", AXSelected=True, AXIndex=5)
+    outline = Fake("AXOutline", [row], AXDescription="Sidebar")
+    outline.attrs["AXRows"] = [row]
+    assert object_speech(row).startswith("Wi-Fi tree view item selected")
+    deep = Fake("AXRow", [Fake("AXCell", [Fake("AXGroup", [Fake("AXButton", AXTitle="Bluetooth")])])], subrole="AXOutlineRow")
+    Fake("AXOutline", [deep])
+    assert object_speech(deep).startswith("Bluetooth")

@@ -720,6 +720,23 @@ class ScreenReader(MoreCommands):
             lines.append(f"{name}: {str(value)[:300]!s}")
         if hasattr(element, "actions"):
             lines.append(f"actions: {', '.join(element.actions())}")
+        # What is inside, a few levels down: what a bug report needs when something is read badly.
+        lines.append("Inside:")
+        budget = [80]
+
+        def inside(node, depth):
+            for child in node.get("AXChildren") or []:
+                if budget[0] <= 0 or depth > 5:
+                    return
+                budget[0] -= 1
+                attrs = {a: child.get(a) for a in ("AXTitle", "AXDescription", "AXValue", "AXIdentifier")}
+                shown = ", ".join(f"{k[2:]}={str(v)[:60]!r}" for k, v in attrs.items() if v not in (None, ""))
+                lines.append(f"{'  ' * depth}{child.role}/{child.subrole} {shown}")
+                inside(child, depth + 1)
+        try:
+            inside(element, 1)
+        except Exception as e:
+            lines.append(f"({e})")
         for line in lines:
             log.info("%s", line)
         self.show_document(lines)

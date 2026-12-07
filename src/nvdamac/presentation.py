@@ -156,7 +156,7 @@ def name_text(element: Any) -> str:
     if element.role == "AXRow":
         # Rows (System Settings' sidebar, Finder, Mail) are named by the text in their cells; a
         # row's own description is often the whole list's ("Sidebar").
-        text = descendant_text(element)
+        text = descendant_text(element) or _first_label_inside(element)
         if text:
             return text
     for attribute in ("AXTitle", "AXDescription"):
@@ -175,6 +175,21 @@ def name_text(element: Any) -> str:
     return ""
 
 
+def _first_label_inside(element: Any, nodes: int = 60) -> str:
+    """The first words found anywhere inside (a title, a description, a text value), for rows whose
+    text is not plain static text."""
+    queue, seen = list(element.get("AXChildren") or []), 0
+    while queue and seen < nodes:
+        node = queue.pop(0)
+        seen += 1
+        for attr in ("AXTitle", "AXDescription", "AXValue", "AXHelp"):
+            value = node.get(attr)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        queue.extend(node.get("AXChildren") or [])
+    return ""
+
+
 def descendant_text(element: Any, limit: int = 400) -> str:
     """Text of the static text below an element (a link's or heading's words)."""
     parts: list[str] = []
@@ -187,9 +202,13 @@ def descendant_text(element: Any, limit: int = 400) -> str:
             return
         for child in node.get("AXChildren") or []:
             if child.role == "AXStaticText":
-                value = child.get("AXValue")
-                if isinstance(value, str) and value.strip():
-                    parts.append(value.strip())
+                # Some SwiftUI texts (System Settings' sidebar on newer macOS) have their words as a
+                # description or a title instead of a value.
+                for attr in ("AXValue", "AXDescription", "AXTitle"):
+                    value = child.get(attr)
+                    if isinstance(value, str) and value.strip():
+                        parts.append(value.strip())
+                        break
             elif child.role == "AXImage":
                 desc = child.get("AXDescription")
                 if isinstance(desc, str) and desc.strip():
