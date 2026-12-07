@@ -3,6 +3,7 @@
 "%d percent\u0000%d percent": [
 "%d ភាគរយ"
 ],
+"&About...": "អំពី (&A)",
 "&Braille viewer": "មើលតាមអក្សរប្រៃយ៍ (&B)",
 "&Input table:": "តារាងបញ្ចេញសំឡេងក្នុងឧបករណ៍ (&I):",
 "&Language": "ភាសា (&L)",
@@ -49,6 +50,7 @@
 "Chinese (Hong Kong, Cantonese)": "ចិន (ហុងកុង ចិនកាតាំង)",
 "Chinese (Taiwan, Mandarin)": "ចិន(តៃវ៉ាន់ ភាសាចិនកុកងឺ)",
 "Chinese common braille (simplified Chinese characters)": "អក្សរប្រៃយ៍ចិនទូទៅ (អក្សរចិនកាត់)",
+"Commands &Quick Reference": "ពាក្យបញ្ជា ឯកសារយោងរហ័ស (&Q)",
 "Configuration profiles": "ប្រវត្តិរចនាសម្ព័ន្ធ",
 "Configuration saved": "ការកំណត់ត្រូវបានរក្សាទុក",
 "Copied to clipboard": "ចម្លងទៅ clipboard",

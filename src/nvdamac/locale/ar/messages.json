@@ -8,6 +8,7 @@
 "%d في المائة",
 "%d في المائة"
 ],
+"&About...": "&حول...",
 "&Braille viewer": "عارض ال&خط البارز Braille",
 "&Input table:": "&جدول الإدخال:",
 "&Language": "اللغة",
@@ -54,6 +55,7 @@
 "Chinese (Hong Kong, Cantonese)": "صيني (Hong Kong, Cantonese)",
 "Chinese (Taiwan, Mandarin)": "صيني (تيوان, مندرين)",
 "Chinese common braille (simplified Chinese characters)": "الصيني الشائع (أحرف الصينية المُبسَّطة)",
+"Commands &Quick Reference": "ال&مرجع السريع للاختصارات",
 "Configuration profiles": "الأوضاع",
 "Configuration saved": "حُفِظَت التعديلات بنجاح",
 "Copied to clipboard": "نُسِخَ للحافظة",

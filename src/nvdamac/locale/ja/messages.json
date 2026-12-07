@@ -3,6 +3,7 @@
 "%d percent\u0000%d percent": [
 "%dパーセント"
 ],
+"&About...": "NVDAについて(&A)...",
 "&Braille viewer": "点字ビューアー(&B)",
 "&Input table:": "入力テーブル(&I)",
 "&Language": "言語(&L)",
@@ -49,6 +50,7 @@
 "Chinese (Hong Kong, Cantonese)": "中国語点字(香港、広東語)",
 "Chinese (Taiwan, Mandarin)": "中国語点字(台湾、標準中国語)",
 "Chinese common braille (simplified Chinese characters)": "中国語共通点字 (簡体字)",
+"Commands &Quick Reference": "コマンド一覧表(&Q)",
 "Configuration profiles": "設定プロファイル",
 "Configuration saved": "設定情報を保存しました",
 "Copied to clipboard": "クリップボードにコピーしました",

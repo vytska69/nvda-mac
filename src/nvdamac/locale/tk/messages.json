@@ -4,6 +4,7 @@
 "%d prosent",
 "%d prosent"
 ],
+"&About...": "&Programma hakynda...",
 "&Braille viewer": "omaşaçy &Braýl",
 "&Input table:": "&Giriş tablisasy:",
 "&Language": "&Dil",
@@ -50,6 +51,7 @@
 "Chinese (Hong Kong, Cantonese)": "Hytaý (Gonkong, kanton dialekti)",
 "Chinese (Taiwan, Mandarin)": "Hytaý (Täjwan, mandarin dialekti)",
 "Chinese common braille (simplified Chinese characters)": "Hytaý (Döwlet Brail ulgamy, 2018, ýeňilleşdirilen ýeroglidler)",
+"Commands &Quick Reference": "&Buýruklaryň gysça gollanmasy",
 "Configuration profiles": "Konfigurasiýa profillary",
 "Configuration saved": "Konfigurasiýa saklandy",
 "Copied to clipboard": "Wersiýa belgisi kesgüt buferine göçürildi",

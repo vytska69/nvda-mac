@@ -6,6 +6,7 @@
 "%d процентов",
 "%d процентов"
 ],
+"&About...": "&О программе...",
 "&Braille viewer": "Просмотрщик &брайля",
 "&Input table:": "Таблица вв&ода:",
 "&Language": "&Язык",
@@ -52,6 +53,7 @@
 "Chinese (Hong Kong, Cantonese)": "Китайский (Гонконг, кантонский диалект)",
 "Chinese (Taiwan, Mandarin)": "Китайский (Тайвань, мандаринский диалект)",
 "Chinese common braille (simplified Chinese characters)": "Китайский (Общегосударственная система Брайля, 2018, упрощённые иероглифы)",
+"Commands &Quick Reference": "&Краткий справочник команд",
 "Configuration profiles": "Профили конфигурации",
 "Configuration saved": "Конфигурация сохранена",
 "Copied to clipboard": "Номер версии скопирован в буфер обмена",

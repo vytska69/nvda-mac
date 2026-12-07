@@ -3,6 +3,7 @@
 "%d percent\u0000%d percent": [
 "百分之 %d"
 ],
+"&About...": "關於(&A)...",
 "&Braille viewer": "點字檢視器(&B)",
 "&Input table:": "輸入轉譯表(&I):",
 "&Language": "語言(&L)",
@@ -49,6 +50,7 @@
 "Chinese (Hong Kong, Cantonese)": "中文 (香港) 粵語",
 "Chinese (Taiwan, Mandarin)": "中文 (台灣) 注音",
 "Chinese common braille (simplified Chinese characters)": "中國通用盲文 (簡體中文字)",
+"Commands &Quick Reference": "指令快速參考(&Q)",
 "Configuration profiles": "組態設定檔",
 "Configuration saved": "組態存好了",
 "Copied to clipboard": "已複製到剪貼簿",

@@ -5,6 +5,7 @@
 "%d procent",
 "%d procent"
 ],
+"&About...": "&Despre...",
 "&Braille viewer": "&Monitor braille",
 "&Input table:": "Tabel de i&ntrări:",
 "&Language": "&Limbă",
@@ -51,6 +52,7 @@
 "Chinese (Hong Kong, Cantonese)": "Chineză (Hong Kong, Cantoneză)",
 "Chinese (Taiwan, Mandarin)": "Chineză (Taiwan, Mandarină)",
 "Chinese common braille (simplified Chinese characters)": "Braille comun chinezesc (caractere ale chinezei simplificate)",
+"Commands &Quick Reference": "&Referinţă Rapidă a Comenzilor",
 "Configuration profiles": "Configurare profiluri",
 "Configuration saved": "Configurație salvată",
 "Copied to clipboard": "Copiat în clipboard",

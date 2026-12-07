@@ -4,6 +4,7 @@
 "%d விழுக்காடு",
 "%d விழுக்காடு"
 ],
+"&About...": "குறித்து... (&A)",
 "&Braille viewer": "பிரெயில் தோற்றம் (&B)",
 "&Input table:": "உள்ளீடு அட்டவணை (&I)",
 "&Language": "மொழி (&L)",
@@ -50,6 +51,7 @@
 "Chinese (Hong Kong, Cantonese)": "சீனம் (ஹாங்காங், காண்டோனீஸ்)",
 "Chinese (Taiwan, Mandarin)": "சீனம் (தைவான், மாண்டரீன்)",
 "Chinese common braille (simplified Chinese characters)": "சீன பொது பிரெயில் (எளிமையாக்கப்பட்ட சீன வரியுருக்கள்)",
+"Commands &Quick Reference": "கட்டளைகளுக்கான விரைவுக் குறிப்பு (&Q)",
 "Configuration profiles": "அமைவடிவ தனியமைப்புகள்",
 "Configuration saved": "அமைவடிவம் சேமிக்கப்பட்டது",
 "Copied to clipboard": "பிடிப்புப்பலகைக்குப் படியெடுக்கப்பட்டது",

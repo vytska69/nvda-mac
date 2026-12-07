@@ -1,5 +1,6 @@
 {
 "messages": {
+"&About...": "&Тухай...",
 "&Braille viewer": "&Брайл харагч",
 "&Input table:": "&Бичих брайл бичиг сонгох:",
 "&Language": "&Хэл сонгох",
@@ -45,6 +46,7 @@
 "Chinese (Hong Kong, Cantonese)": "Хятад (Хонконг, Кантон) брайл бичиг",
 "Chinese (Taiwan, Mandarin)": "Хятад (Тайван, Мандарин) брайл бичиг",
 "Chinese common braille (simplified Chinese characters)": "Хятадын нийтлэг брайл бичиг (хялбаршуулсан хятад тэмдэгт)",
+"Commands &Quick Reference": "Команд Үйлдлийн Товч Лавлагаа",
 "Configuration profiles": "Тохиргооны профайлууд",
 "Configuration saved": "Тохируулга хадгалагдлаа",
 "Coptic 8 dot computer braille": "Копт 8 цэгийн компьютер  брайл бичиг",

@@ -6,6 +6,7 @@
 "%d відсотків",
 "%d відсотка"
 ],
+"&About...": "&Про програму...",
 "&Braille viewer": "Переглядач &брайля",
 "&Input table:": "&Таблиця введення:",
 "&Language": "&Мова",
@@ -52,6 +53,7 @@
 "Chinese (Hong Kong, Cantonese)": "Китайська (Гонконг, Кантонес)",
 "Chinese (Taiwan, Mandarin)": "Китайська (Тайвань, Мандарин)",
 "Chinese common braille (simplified Chinese characters)": "Китайський загальний брайль (спрощені китайські ієрогліфи)",
+"Commands &Quick Reference": "Список &команд",
 "Configuration profiles": "Конфігураційні профілі",
 "Configuration saved": "Конфігурацію збережено",
 "Copied to clipboard": "Скопійовано в буфер обміну",

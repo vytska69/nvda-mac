@@ -6,6 +6,7 @@
 "%d procenta",
 "%d procent"
 ],
+"&About...": "&O programu...",
 "&Braille viewer": "&Braillský prohlížeč",
 "&Input table:": "V&stupní tabulka:",
 "&Language": "&Jazyk",
@@ -52,6 +53,7 @@
 "Chinese (Hong Kong, Cantonese)": "Čínština (hong-kongská, kantonská)",
 "Chinese (Taiwan, Mandarin)": "Čínština (taiwanská, mandarínská)",
 "Chinese common braille (simplified Chinese characters)": "Čínština všeobecný braill (znaková sada zjednodušená čínština)",
+"Commands &Quick Reference": "Seznam &příkazů",
 "Configuration profiles": "Konfigurační profily",
 "Configuration saved": "Nastavení uloženo",
 "Copied to clipboard": "Zkopírováno",

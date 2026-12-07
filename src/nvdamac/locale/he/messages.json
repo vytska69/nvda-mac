@@ -5,6 +5,7 @@
 "%d אחוזים",
 "%d אחוזים"
 ],
+"&About...": "&אודות...",
 "&Braille viewer": "מציג ה&ברייל",
 "&Input table:": "&טבלת קלט ברייל:",
 "&Language": "&שפה",
@@ -51,6 +52,7 @@
 "Chinese (Hong Kong, Cantonese)": "סינית (הונג קונג, קנטונזית)",
 "Chinese (Taiwan, Mandarin)": "סינית (טייוואן, מנדרינית)",
 "Chinese common braille (simplified Chinese characters)": "סינית ברייל נפוץ (סינית מפושטת)",
+"Commands &Quick Reference": "פקודות וצירופי מקשים",
 "Configuration profiles": "פרופילי תצורה",
 "Configuration saved": "ההגדרות נשמרו",
 "Copied to clipboard": "הועתק ללוח הגזירים",

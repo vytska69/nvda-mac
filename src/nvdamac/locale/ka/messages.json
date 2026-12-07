@@ -1,5 +1,6 @@
 {
 "messages": {
+"&About...": "&პროგრამის შესახებ...",
 "&Braille viewer": "&ბრაილის მნახველი",
 "&Input table:": "შეყვანის &ცხრილი:",
 "&Language": "&ენა",
@@ -46,6 +47,7 @@
 "Chinese (Hong Kong, Cantonese)": "ჩინური (ჰონკონგი, კანტონური)",
 "Chinese (Taiwan, Mandarin)": "ჩინური (ტაივანი, Mandarin)",
 "Chinese common braille (simplified Chinese characters)": "ჩინური ბრაილი (გამარტივებული ჩინური იეროგლიფები)",
+"Commands &Quick Reference": "ბრძანებების &მოკლე მიმოხილვა",
 "Configuration profiles": "კონფიგურაციის პროფილები",
 "Configuration saved": "კონფიგურაცია შენახულია",
 "Copied to clipboard": "დაკოპირებულია ბუფერში",

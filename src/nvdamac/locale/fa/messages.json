@@ -4,6 +4,7 @@
 "%d درصد",
 "%d درصد"
 ],
+"&About...": "&درباره...",
 "&Braille viewer": "بر&یل‌نما",
 "&Input table:": "جدولِ &ورودی:",
 "&Language": "&زبان",
@@ -50,6 +51,7 @@
 "Chinese (Hong Kong, Cantonese)": "چینی (هُنگ‌کُنگ, کانتونی)",
 "Chinese (Taiwan, Mandarin)": "چینی (تایوان, ماندارین)",
 "Chinese common braille (simplified Chinese characters)": "بریلِ متداولِ چینی (نویسه‌های چینیِ ساده‌شده)",
+"Commands &Quick Reference": "راهنمای &سریعِ فرمانها",
 "Configuration profiles": "پروفایل‌های پیکربندی",
 "Configuration saved": "تنظیمات ذخیره شد",
 "Copied to clipboard": "در کلیپ‌بورد کپی شد",

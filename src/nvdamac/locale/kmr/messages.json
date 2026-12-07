@@ -1,5 +1,6 @@
 {
 "messages": {
+"&About...": "di &derheqê de...",
 "&Braille viewer": "&Pêşandara Brailleyê",
 "&Input table:": "Tablo ya têket&in:",
 "&Language": "&Ziman",
@@ -44,6 +45,7 @@
 "Chinese (Hong Kong, Cantonese)": "Çînî (Honkong, Kantonî)",
 "Chinese (Taiwan, Mandarin)": "Çînî (Taywan, Mandarîn)",
 "Chinese common braille (simplified Chinese characters)": "Braille ya gelemperî bi Çînî (Bi karekterên Çînî ya hêsankirî)",
+"Commands &Quick Reference": "Rêbera &lezgîn ji bo talîmatan",
 "Configuration profiles": "Profîlên vesazkirinê",
 "Configuration saved": "Avakirin hat qeydkirin",
 "Copied to clipboard": "Li panoyê hat kopîkirin",

@@ -4,6 +4,7 @@
 "%d Prozent",
 "%d Prozent"
 ],
+"&About...": "&Info...",
 "&Braille viewer": "&Braille-Betrachter",
 "&Input table:": "&Eingabetabelle:",
 "&Language": "S&prache",
@@ -50,6 +51,7 @@
 "Chinese (Hong Kong, Cantonese)": "Chinesisch (Hongkong, Kantonesisch)",
 "Chinese (Taiwan, Mandarin)": "Chinesisch (Taiwan, Mandarin)",
 "Chinese common braille (simplified Chinese characters)": "Chinesische Braille-Schrift (vereinfachte chinesische Schriftzeichen)",
+"Commands &Quick Reference": "&Kurzreferenz zu den Befehlen",
 "Configuration profiles": "Konfigurationsprofile",
 "Configuration saved": "Konfiguration gespeichert",
 "Copied to clipboard": "In Zwischenablage kopiert",

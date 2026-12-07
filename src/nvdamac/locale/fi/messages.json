@@ -4,6 +4,7 @@
 "%d prosentti",
 "%d prosenttia"
 ],
+"&About...": "T&ietoja...",
 "&Braille viewer": "Pistekir&joituksen tarkastelu",
 "&Input table:": "S&yöttötaulukko:",
 "&Language": "Kie&li:",
@@ -50,6 +51,7 @@
 "Chinese (Hong Kong, Cantonese)": "kantoninkiina (Hong Kong)",
 "Chinese (Taiwan, Mandarin)": "mandariinikiina (Taiwan)",
 "Chinese common braille (simplified Chinese characters)": "yleinen kiinalainen pistekirjoitus (yksinkertaistetut merkit)",
+"Commands &Quick Reference": "Komentojen &pikaopas",
 "Configuration profiles": "Asetusprofiilit",
 "Configuration saved": "Asetukset tallennettu",
 "Copied to clipboard": "Kopioitu leikepöydälle",

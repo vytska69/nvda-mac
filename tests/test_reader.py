@@ -723,3 +723,11 @@ def test_input_gestures_dialog_rebinds_and_saves(tmp_path, monkeypatch):
     assert r.modal is None
     r2, speech2 = reader()
     assert r2.gestures.get("nvda+shift+t") == "report_time"
+
+
+def test_commands_quick_reference_and_about():
+    r, speech = reader()
+    r.cmd_commands_quick_reference()
+    assert r.virtual_document and "report time: NVDA + f12" in r.buffer.text
+    r.cmd_about()
+    assert r.buffer.text.startswith("NVDA for Mac ")

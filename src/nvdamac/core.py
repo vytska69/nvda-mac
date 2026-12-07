@@ -172,6 +172,24 @@ class ScreenReader:
             self.speech_listeners.append(self.viewers.spoken)
         return self.viewers
 
+    def cmd_commands_quick_reference(self):
+        """NVDA's Commands Quick Reference: every command and its keys, as a document to read."""
+        lines = [_label("Commands &Quick Reference")]
+        by_command: dict = {}
+        for table in (self.gestures, self.browse_gestures):
+            for gesture, command in table.items():
+                by_command.setdefault(command, []).append(gesture.replace("nvda+", "NVDA+").replace("+", " + "))
+        for command in sorted(by_command):
+            lines.append(f"{self._describe(command)}: {', '.join(sorted(by_command[command]))}")
+        lines.append("NVDA = Control + Option")
+        self.show_document(lines)
+
+    def cmd_about(self):
+        from . import __version__
+        self.show_document([f"NVDA for Mac {__version__}",
+                            "A port of NVDA (NV Access, nvaccess.org) to macOS. GNU General Public License version 2.",
+                            "eSpeak NG, NV Speech Player, liblouis, CLDR, BRLTTY."])
+
     def cmd_view_log(self):
         from .viewer import log_ring
         self.show_document([_("NVDA Log Viewer")] + list(log_ring.lines))
@@ -790,6 +808,8 @@ class ScreenReader:
                     lambda v: _("Automatic ({name})").format(name=_(louis.table_name(louis.default_input_table(
                         i18n.resolve(conf["general"]["language"]))))) if v == "auto" else _(louis.table_name(v))),
             Action(_label("I&nput gestures..."), self._open_input_gestures),
+            Action(_label("Commands &Quick Reference"), self.cmd_commands_quick_reference),
+            Action(_label("&About..."), self.cmd_about),
             Action(_label("View &log"), self.cmd_view_log),
             Action(_label("&Speech viewer"), self.cmd_toggle_speech_viewer),
             Action(_label("&Braille viewer"), self.cmd_toggle_braille_viewer),

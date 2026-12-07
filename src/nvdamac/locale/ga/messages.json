@@ -1,5 +1,6 @@
 {
 "messages": {
+"&About...": "Maidir leis...",
 "&Braille viewer": "amharcóirn Braille",
 "&Input table:": "Tábla &ionchurtha:",
 "&Language": "&Teanga",
@@ -46,6 +47,7 @@
 "Chinese (Hong Kong, Cantonese)": "Sínis (Hong Cong, Cantainis)",
 "Chinese (Taiwan, Mandarin)": "Sínis (An Téaváin, Mandairínis)",
 "Chinese common braille (simplified Chinese characters)": "Gnáthbhraille Síneach (carachtair simplithe).",
+"Commands &Quick Reference": "&Treoir Mearthagartha",
 "Configuration profiles": "Próifílí Cumriachta",
 "Configuration saved": "Cumraíocht sábháilte",
 "Copied to clipboard": "Cóipeáilte go dtí an ghearrthaisce",

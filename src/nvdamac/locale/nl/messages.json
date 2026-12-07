@@ -4,6 +4,7 @@
 "%d procent",
 "%d procent"
 ],
+"&About...": "&Over...",
 "&Braille viewer": "&Brailleweergavevenster",
 "&Input table:": "&Invoertabel:",
 "&Language": "&Taal",
@@ -50,6 +51,7 @@
 "Chinese (Hong Kong, Cantonese)": "Chinees (Hong kong, Cantonees)",
 "Chinese (Taiwan, Mandarin)": "Chinees (Taiwan, Mandarijn)",
 "Chinese common braille (simplified Chinese characters)": "Chinese gewone braille (vereenvoudigde Chinese karakters)",
+"Commands &Quick Reference": "&Overzicht commando's",
 "Configuration profiles": "Configuratieprofielen",
 "Configuration saved": "Configuratie opgeslagen",
 "Copied to clipboard": "Gekopieerd naar het klembord",

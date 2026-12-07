@@ -5,6 +5,7 @@
 "%d posto",
 "%d posto"
 ],
+"&About...": "&O programu...",
 "&Braille viewer": "Preglednik &brajice",
 "&Input table:": "&Ulazna tabela:",
 "&Language": "&Jezik",
@@ -51,6 +52,7 @@
 "Chinese (Hong Kong, Cantonese)": "Kineski (Hong Kong, kantonski)",
 "Chinese (Taiwan, Mandarin)": "Kineski (Tajvan, mandarinski)",
 "Chinese common braille (simplified Chinese characters)": "Kineska uobičajena brajica (pojednostavljeni kineski znakovi)",
+"Commands &Quick Reference": "Brzi pregled &komandi",
 "Configuration profiles": "Konfiguracijski profili",
 "Configuration saved": "Konfiguracija je spremljena",
 "Copied to clipboard": "Kopirano u međuspremnik",

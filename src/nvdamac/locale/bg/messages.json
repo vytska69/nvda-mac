@@ -4,6 +4,7 @@
 "%d процент",
 "%d процента"
 ],
+"&About...": "&За програмата...",
 "&Braille viewer": "&Брайлов визуализатор",
 "&Input table:": "&Входна преобразуваща таблица:",
 "&Language": "&Език",
@@ -50,6 +51,7 @@
 "Chinese (Hong Kong, Cantonese)": "Китайски (Хонгконгски, Кантонски)",
 "Chinese (Taiwan, Mandarin)": "Китайски (Тайван, Мандарин)",
 "Chinese common braille (simplified Chinese characters)": "Китайски общ брайл (опростени китайски йероглифи)",
+"Commands &Quick Reference": "Кратък преглед на к&омандите",
 "Configuration profiles": "Конфигурационни профили",
 "Configuration saved": "Настройките са запазени",
 "Copied to clipboard": "Копирано в клипборда",

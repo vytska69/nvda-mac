@@ -3,6 +3,7 @@
 "%d percent\u0000%d percent": [
 "%d퍼센트"
 ],
+"&About...": "NVDA 정보 (&A)...",
 "&Braille viewer": "점자 출력 보기(&B)",
 "&Input table:": "점자 입력 표기법 (&I)",
 "&Language": "언어 (&L)",
@@ -49,6 +50,7 @@
 "Chinese (Hong Kong, Cantonese)": "중국어 (홍콩, 광동어)",
 "Chinese (Taiwan, Mandarin)": "중국어 (타이완-북경)",
 "Chinese common braille (simplified Chinese characters)": "중국어 일반 첨자 (간체)",
+"Commands &Quick Reference": "간편 단축키 참고서 (&Q)",
 "Configuration profiles": "환경 설정 프로필",
 "Configuration saved": "환경 저장됨",
 "Copied to clipboard": "클립보드로 복사됨",

@@ -4,6 +4,7 @@
 "%d faiz",
 "%d faiz"
 ],
+"&About...": "&Haqqında...",
 "&Braille viewer": "&Brayl görüntüləyicisi",
 "&Input table:": "Dax&iletmə cədvəli:",
 "&Language": "Di&l",
@@ -50,6 +51,7 @@
 "Chinese (Hong Kong, Cantonese)": "Çin dili (Hon Konq, Kanton)",
 "Chinese (Taiwan, Mandarin)": "Çin dili (Tayvan, Mandarin)",
 "Chinese common braille (simplified Chinese characters)": "Çin dili ümumi brayl (sadələşdirilmiş Çin simvolları)",
+"Commands &Quick Reference": "K&omandalar üçün sürətli istinad",
 "Configuration profiles": "Konfiqurasiya profilləri",
 "Configuration saved": "Konfiqurasiya yadda saxlandı",
 "Copied to clipboard": "Mübadilə buferinə kopyalandı",

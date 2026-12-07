@@ -3,6 +3,7 @@
 "%d percent\u0000%d percent": [
 "%d phần trăm"
 ],
+"&About...": "&Giới thiệu...",
 "&Braille viewer": "Trình xem &chữ nổi",
 "&Input table:": "bảng mã đầu &vào:",
 "&Language": "&Ngôn ngữ",
@@ -49,6 +50,7 @@
 "Chinese (Hong Kong, Cantonese)": "Trung Quốc (Hồng Công, Quảng Đông)",
 "Chinese (Taiwan, Mandarin)": "Trung Quốc (Đài Loan, Quan Thoại)",
 "Chinese common braille (simplified Chinese characters)": "Trung Quốc chữ nổi phổ thông (chữ Trung giản thể)",
+"Commands &Quick Reference": "&Danh sách phím lệnh",
 "Configuration profiles": "Hồ sơ cấu hình",
 "Configuration saved": "Đã lưu cấu hình",
 "Copied to clipboard": "Đã sao chép vào bộ nhớ tạm",
