@@ -276,7 +276,21 @@ class Dialog:
         self.window.contentView().addSubview_(scroll)
         self.panel_view = doc
         self.window.setTitle_(self.window_title())
-        self.window.recalculateKeyViewLoop()
+        self._chain_key_views()
+
+    def _chain_key_views(self) -> None:
+        """Tab order as NVDA's dialogs: the Categories list, the category's controls from the top, then
+        OK, Cancel, Apply, and round again (nothing else in between)."""
+        order = [self.table] if self.table is not None else []
+        if self.panel_view is not None:
+            subs = [v for v in self.panel_view.subviews() if key(v) in self.views]
+            subs.sort(key=lambda v: -v.frame().origin.y)
+            order += subs
+        order += list(reversed(self.buttons))           # made right to left: OK first
+        self.window.setAutorecalculatesKeyViewLoop_(False)
+        for current, following in zip(order, order[1:] + order[:1]):
+            current.setNextKeyView_(following)
+        self.window.setInitialFirstResponder_(order[0] if order else None)
 
     def _fill_popup(self, popup, control: Combo) -> None:
         popup.removeAllItems()
