@@ -110,9 +110,14 @@ notarize() {
 }
 if [ -n "$identity" ] && [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
   ditto -c -k --keepParent "$app" build/notarize.zip
-  notarize build/notarize.zip
-  xcrun stapler staple "$app"
-  notarized=1
+  if notarize build/notarize.zip && xcrun stapler staple "$app"; then
+    notarized=1
+  else
+    # Signed but not notarised: still the same app to macOS from version to version (its permissions
+    # stay), only the first start warns. The release goes on; the warning says what to fix.
+    echo "::warning::Notarisation failed (check the APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD secrets); the installers are signed but not notarised"
+    notarized=
+  fi
 else
   notarized=
 fi
