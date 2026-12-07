@@ -212,6 +212,8 @@ class Dialog:
             for sub in list(self.panel_view.subviews()):
                 self.views.pop(key(sub), None)
             self.panel_view.removeFromSuperview()
+            if getattr(self, "panel_scroll", None) is not None:
+                self.panel_scroll.removeFromSuperview()
         panel = self.panels[index]
         rows = []
         for control in panel.controls:
@@ -272,6 +274,7 @@ class Dialog:
         scroll.setDocumentView_(doc)
         doc.scrollPoint_((0, doc_h))
         self.window.contentView().addSubview_(scroll)
+        self.panel_scroll = scroll
         self.panel_view = doc
         self.window.setTitle_(self.window_title())
         self._chain_key_views()
@@ -289,6 +292,7 @@ class Dialog:
         for current, following in zip(order, order[1:] + order[:1]):
             current.setNextKeyView_(following)
         self.window.setInitialFirstResponder_(order[0] if order else None)
+        self.order = order
 
     def _fill_popup(self, popup, control: Combo) -> None:
         popup.removeAllItems()
@@ -461,9 +465,20 @@ class Dialog:
         log.info("no description for %s", type(view).__name__)
         return ""
 
-    def focus_moved(self) -> None:
+    def focus_moved(self, backwards: bool = False) -> None:
         view = self.window.firstResponder()
-        focus_key = key(self._registered(view)) if view is not None else 0
+        registered = self._registered(view) if view is not None else None
+        known = registered is not None and (key(registered) in self.views or registered == self.table)
+        if not known and self.last_focus and getattr(self, "order", None):
+            # Tab left the focus nowhere (on the window itself): go on to the next control, as
+            # Windows does.
+            keys = [key(v) for v in self.order]
+            if self.last_focus in keys:
+                i = keys.index(self.last_focus)
+                target = self.order[(i + (-1 if backwards else 1)) % len(self.order)]
+                self.window.makeFirstResponder_(target)
+                view = registered = target
+        focus_key = key(registered) if registered is not None else 0
         if focus_key == self.last_focus:
             return
         self.last_focus = focus_key
@@ -537,7 +552,8 @@ def _install_monitor() -> None:
             dialog.change_category(-1 if event.modifierFlags() & AppKit.NSEventModifierFlagShift else 1)
             return None
         from PyObjCTools import AppHelper
-        AppHelper.callLater(0.02, dialog.focus_moved)
+        backwards = bool(event.modifierFlags() & AppKit.NSEventModifierFlagShift)
+        AppHelper.callLater(0.02, lambda: dialog.focus_moved(backwards))
         return event
     _state["monitor"] = AppKit.NSEvent.addLocalMonitorForEventsMatchingMask_handler_(AppKit.NSEventMaskKeyDown, handler)
 

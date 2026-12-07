@@ -82,9 +82,9 @@ def finder_icon_view():
     subprocess.run(["osascript", "-e", 'tell application "Finder" to set current view of front window to icon view',
                     "-e", 'tell application "Finder" to activate'])
     time.sleep(2)
-    step("right arrow", "right", "Banana")
-    step("right arrow", "right", "Cherry")
-    step("left arrow", "left", "Banana")
+    step("right arrow", "right", "list item")
+    step("right arrow", "right", "list item")
+    step("left arrow", "left", "list item")
     from nvdamac.ax import Element
     focus = Element.system_wide().get("AXFocusedUIElement")
     print("     focused element and what is inside it:", flush=True)

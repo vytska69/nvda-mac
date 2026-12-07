@@ -1220,10 +1220,9 @@ class ScreenReader(MoreCommands):
     def _pane_target(self, pane: Any) -> Any:
         """Where F6 puts the focus in a part of a window: its list (a sidebar's), else its text, else
         its first control."""
-        from .ax import busy
         found: dict = {}
-        queue, seen, deadline = [pane], 0, time.monotonic() + 0.8
-        while queue and seen < 400 and time.monotonic() < deadline and not busy():
+        queue, seen, deadline = [pane], 0, time.monotonic() + 2.0     # asked for by a key: worth waiting
+        while queue and seen < 400 and time.monotonic() < deadline:
             node = queue.pop(0)
             seen += 1
             role = node.role
