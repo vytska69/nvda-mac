@@ -1,0 +1,164 @@
+"""Modal screens driven by speech: the elements list (NVDA+F7), find (NVDA+Command+F) and the NVDA
+menu with settings (NVDA+N).
+
+NVDA shows dialogs for these; here they are spoken lists that take the keyboard until closed, so they
+work with no GUI and are tested like the rest. Each `handle(gesture, char)` returns True when it used
+the key and sets `closed` when done.
+"""
+from __future__ import annotations
+
+from typing import Any, Callable, Optional
+
+from .browsemode import ELEMENT_TYPES, Buffer
+from .i18n import _
+
+
+def _label(message: str) -> str:
+    """NVDA's dialog labels carry & accelerators and trailing colons; spoken without them."""
+    return _(message).replace("&", "").rstrip(":").strip()
+
+
+class Modal:
+    closed = False
+
+    def __init__(self, say: Callable[[str], None]):
+        self.say = say
+
+    def handle(self, gesture: str, char: str) -> bool:
+        raise NotImplementedError
+
+
+class ElementsList(Modal):
+    """Up/Down through the elements of a type, Tab/Shift+Tab to change type, a letter jumps,
+    Enter moves the browse cursor there, Shift+Enter activates, Escape closes."""
+
+    def __init__(self, say, buffer: Buffer, activate: Callable[[Any], None], announce: Callable[[str], None]):
+        super().__init__(say)
+        self.buffer, self.activate, self.announce = buffer, activate, announce
+        self.type_index, self.pos = 0, 0
+        self.items = self.buffer.elements(ELEMENT_TYPES[0][0])
+        if not self.items:
+            for i, (kind, _l) in enumerate(ELEMENT_TYPES):
+                if self.buffer.elements(kind):
+                    self.type_index, self.items = i, self.buffer.elements(kind)
+                    break
+        say(f"{_('Elements List')} {_(ELEMENT_TYPES[self.type_index][1])} {self._item_text()}")
+
+    def _item_text(self) -> str:
+        if not self.items:
+            return _("blank")
+        text = self.items[self.pos][0]
+        return f"{text} {_('{number} of {total}').format(number=self.pos + 1, total=len(self.items))}"
+
+    def handle(self, gesture: str, char: str) -> bool:
+        if gesture in ("downArrow", "upArrow") and self.items:
+            self.pos = max(0, min(len(self.items) - 1, self.pos + (1 if gesture == "downArrow" else -1)))
+            self.say(self._item_text())
+        elif gesture in ("tab", "shift+tab"):
+            step = -1 if gesture == "shift+tab" else 1
+            self.type_index = (self.type_index + step) % len(ELEMENT_TYPES)
+            self.items, self.pos = self.buffer.elements(ELEMENT_TYPES[self.type_index][0]), 0
+            self.say(f"{_(ELEMENT_TYPES[self.type_index][1])} {self._item_text()}")
+        elif gesture in ("enter", "shift+enter") and self.items:
+            _text, i, seg = self.items[self.pos]
+            self.closed = True
+            self.announce(self.buffer.go_to(i, seg))
+            if gesture == "shift+enter":
+                self.activate(seg.element)
+        elif gesture == "escape":
+            self.closed = True
+            self.say(_("Browse mode"))
+        elif len(char) == 1 and char.isprintable() and self.items:
+            for k in list(range(self.pos + 1, len(self.items))) + list(range(0, self.pos + 1)):
+                if self.items[k][0].lower().lstrip("0123456789 ").startswith(char.lower()):
+                    self.pos = k
+                    self.say(self._item_text())
+                    break
+        return True
+
+
+class Find(Modal):
+    """Type the text, Enter searches from the browse cursor, Escape cancels."""
+
+    def __init__(self, say, buffer: Buffer, announce: Callable[[str], None], speak_char: Callable[[str], None],
+                 last: str = ""):
+        super().__init__(say)
+        self.buffer, self.announce, self.speak_char = buffer, announce, speak_char
+        self.text = last
+        say(f"{_label('Find')} {_label('Type the text you wish to find')} {last}")
+
+    def handle(self, gesture: str, char: str) -> bool:
+        if gesture == "enter":
+            self.closed = True
+            result = self.buffer.find(self.text)
+            self.announce(result if result is not None else _('text "%s" not found') % self.text)
+        elif gesture == "escape":
+            self.closed = True
+            self.say(_("Browse mode"))
+        elif gesture in ("backspace", "delete"):
+            if self.text:
+                self.speak_char(self.text[-1])
+                self.text = self.text[:-1]
+        elif len(char) == 1 and char.isprintable():
+            self.text += char
+            self.speak_char(char)
+        return True
+
+
+class Setting:
+    def __init__(self, label: str, values: list, current: Any, apply: Callable[[Any], None],
+                 names: Optional[Callable[[Any], str]] = None):
+        self.label, self.values, self.apply = label, values, apply
+        self.names = names or (lambda v: str(v))
+        self.index = values.index(current) if current in values else 0
+
+    def spoken(self) -> str:
+        return f"{self.label} {self.names(self.values[self.index])}"
+
+    def change(self, step: int) -> str:
+        self.index = (self.index + step) % len(self.values)
+        self.apply(self.values[self.index])
+        return self.names(self.values[self.index])
+
+
+class Action:
+    def __init__(self, label: str, run: Callable[[], None]):
+        self.label, self.run = label, run
+
+    def spoken(self) -> str:
+        return self.label
+
+
+class Menu(Modal):
+    """NVDA's menu and settings as one spoken list: Up/Down between items, Left/Right change a
+    setting (applied at once), Enter runs an action, Escape closes."""
+
+    def __init__(self, say, items: list):
+        super().__init__(say)
+        self.items, self.pos = items, 0
+        say(f"NVDA {self.items[0].spoken()}")
+
+    def handle(self, gesture: str, char: str) -> bool:
+        item = self.items[self.pos]
+        if gesture in ("downArrow", "upArrow"):
+            self.pos = (self.pos + (1 if gesture == "downArrow" else -1)) % len(self.items)
+            self.say(self.items[self.pos].spoken())
+        elif gesture in ("rightArrow", "leftArrow") and isinstance(item, Setting):
+            self.say(item.change(1 if gesture == "rightArrow" else -1))
+        elif gesture in ("enter", "space") and isinstance(item, Action):
+            self.closed = True
+            item.run()
+        elif gesture in ("enter", "space") and isinstance(item, Setting):
+            self.say(item.change(1))
+        elif gesture == "escape":
+            self.closed = True
+        return True
+
+
+def _translate_all() -> None:
+    _("Elements List"); _("Find"); _("Type the text you wish to find"); _('text "%s" not found')
+    _("Browse mode"); _("&Language"); _("&Voice"); _("&Rate"); _("Punctuation/symbol &level:")
+    _("Speak typed &characters:"); _("Speak typed &words:"); _("Enable mouse &tracking")
+    _("&Synthesizer:"); _("&Save configuration"); _("E&xit"); _("Configuration saved")
+    _("Automatic &Say All on page load"); _("&Pitch"); _("Capital pitch change percentage")
+    _("User default"); _("on"); _("off")

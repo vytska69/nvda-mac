@@ -1,24 +1,25 @@
 # Plan
 
-Done in 0.2: focus tracking, object speech in NVDA's words, NVDA's translations (65 languages) and
-symbol dictionaries, browse mode with arrows and quick navigation, focus mode, caret reading in edit
-fields, typed character echo, say all, object navigation, settings file.
+Done: focus tracking, object speech in NVDA's words, NVDA's translations (65 languages) and symbol
+and character dictionaries, browse mode (arrows, quick navigation, inline links on one line, tables,
+elements list, find, say all), focus mode, caret reading in edit fields, typed characters and
+words, capital pitch, character descriptions, object navigation, mouse tracking, announcements and
+live regions, the NVDA menu with settings, eSpeak NG, braille through BRLTTY, NVDA global plugins,
+an app bundle.
 
 Next, roughly in order:
 
 1. **Test with real apps and fix.** Safari, Chrome, Finder, System Settings, Mail, TextEdit,
    Terminal. Expect role and attribute differences between WebKit and Chromium.
-2. **Browse mode, closer to NVDA.** Inline text and links on one line (NVDA joins them); tables
-   (Control+Option+arrows through cells, row and column headers); the elements list (NVDA+F7);
-   find (NVDA+Control+F); updating the buffer when the page changes instead of rebuilding it;
-   speed on big pages (one bulk read of the tree instead of an attribute call per node).
-3. **Speech.** eSpeak NG (NVDA's default synthesiser), capital pitch, character descriptions
-   (`characterDescriptions.dic`, NVDA's phonetic letters), a speech dictionary, speak typed words.
-4. **Settings dialog** (NVDA's, in wxPython or AppKit), and a menu bar item.
-5. **Braille.** liblouis tables and display drivers over USB and Bluetooth (IOKit / HID).
-6. **Review cursor**, **mouse tracking**, **notifications** (`AXAnnouncementRequested`, live regions).
-7. **Add-ons**: NVDA's add-on API where it does not depend on Windows.
-8. **An app bundle** with its own permissions, started at login.
+2. **Browse mode.** Row and column headers when moving in tables; updating the buffer when the page
+   changes instead of rebuilding it; speed on big pages (one bulk read of the tree); NVDA's
+   "screen layout" option; landmarks and regions in the elements list with nesting.
+3. **Speech.** Speech dictionaries, synthesiser choice in the menu, rate boost, say all by sentence.
+4. **Braille.** Scrolling and routing keys, contracted braille through liblouis tables, NVDA's own
+   display drivers for displays BRLTTY lacks.
+5. **Review cursor** (NVDA's review modes), the **review of the screen**, OCR.
+6. **Settings dialogs** as real windows, NVDA's input gestures dialog, configuration profiles.
+7. **Add-ons**: app modules (per-app plugins), more of NVDA's API, the add-on store.
 
 Known limits of macOS: some of what VoiceOver uses is undocumented; a few apps expose their elements
 only to VoiceOver; `AXEnhancedUserInterface` changes window animations in some apps.

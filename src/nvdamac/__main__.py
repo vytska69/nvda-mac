@@ -11,7 +11,8 @@ from . import __version__, config, i18n
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="nvdamac", description="NVDA for macOS: a screen reader")
     ap.add_argument("--language", help="NVDA language (lt, de, pt_BR, ...; auto = macOS's); saved")
-    ap.add_argument("--voice", help="system voice: a language (lt-LT) or a voice identifier; saved")
+    ap.add_argument("--synth", choices=("system", "espeak"), help="system voices or eSpeak NG; saved")
+    ap.add_argument("--voice", help="voice: a language (lt-LT) or a voice identifier; saved")
     ap.add_argument("--rate", type=float, help="speech rate, 0.0-1.0; saved")
     ap.add_argument("--symbol-level", choices=("none", "some", "most", "all"), help="punctuation level; saved")
     ap.add_argument("--list-voices", action="store_true", help="print the system voices and exit")
@@ -30,6 +31,7 @@ def main(argv=None) -> int:
     conf = config.load()
     changed = False
     for value, section, key in ((args.language, "general", "language"), (args.voice, "speech", "voice"),
+                                (args.synth, "speech", "synth"),
                                 (args.rate, "speech", "rate"), (args.symbol_level, "speech", "symbolLevel")):
         if value is not None:
             conf[section][key] = value
@@ -58,8 +60,24 @@ def main(argv=None) -> int:
         return 1
 
     level = conf["speech"]["symbolLevel"]
-    speech = LogSpeech(level) if args.no_speech else Speech(conf["speech"]["voice"], conf["speech"]["rate"], level)
+    speech = None
+    if args.no_speech:
+        speech = LogSpeech(level)
+    elif conf["speech"]["synth"] == "espeak":
+        try:
+            from .espeak import EspeakSpeech
+            speech = EspeakSpeech(conf["speech"]["voice"] or lang, conf["speech"]["rate"], level)
+        except Exception as e:
+            print(f"eSpeak NG: {e}; using the system voices", file=sys.stderr)
+    if speech is None:
+        speech = Speech(conf["speech"]["voice"], conf["speech"]["rate"], level)
     reader = ScreenReader(speech, conf, system=ax.Element.system_wide())
+    reader.save_config = lambda: config.save(conf)
+    if conf["braille"]["enabled"]:
+        from . import braille
+        reader.braille = braille.connect()
+    from . import addons
+    addons.load(reader)
     logging.getLogger(__name__).info("NVDA for Mac %s, language %s", __version__, lang)
     speech.speak(i18n._("NVDA started"))
 

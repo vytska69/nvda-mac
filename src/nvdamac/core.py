@@ -12,8 +12,9 @@ from typing import Any, Callable, Optional
 
 from . import browsemode, symbols
 from .browsemode import Buffer, QUICK_NAV, is_focus_mode_element, web_area_of
+from .modes import Action, ElementsList, Find, Menu, Setting, _label
 from .i18n import _, pgettext
-from .presentation import name_text, object_speech
+from .presentation import descendant_text, name_text, object_speech
 from .textreview import caret_speech
 
 log = logging.getLogger(__name__)
@@ -40,6 +41,18 @@ GLOBAL_GESTURES = {
     "nvda+shift+rightArrow": "navigator_next",
     "nvda+backspace": "navigator_to_focus",
     "nvda+enter": "activate_navigator",
+    "nvda+f7": "elements_list",
+    "nvda+command+f": "find",
+    "nvda+f3": "find_next",
+    "nvda+shift+f3": "find_previous",
+    "nvda+n": "menu",
+    "nvda+m": "toggle_mouse_tracking",
+    "nvda+3": "toggle_typed_words",
+    "nvda+period": "report_current_character",
+    "nvda+command+rightArrow": "table_next_column",
+    "nvda+command+leftArrow": "table_previous_column",
+    "nvda+command+downArrow": "table_next_row",
+    "nvda+command+upArrow": "table_previous_row",
 }
 
 # Browse mode keys, no NVDA key: arrows read the page as in NVDA on Windows.
@@ -68,7 +81,8 @@ def _translate_all() -> None:
     pgettext("speechModes", "talk"); _("Speech mode {mode}"); _("Symbol level %s")
     _("Speak typed characters {mode}"); _("on"); _("off"); _("Refreshed")
     pgettext("symbolLevel", "none"); pgettext("symbolLevel", "some"); pgettext("symbolLevel", "most")
-    pgettext("symbolLevel", "all")
+    pgettext("symbolLevel", "all"); _("Mouse tracking on"); _("Mouse tracking off")
+    _("Speak typed words {mode}"); _("cap %s"); _("Configuration saved")
 
 
 class ScreenReader:
@@ -87,6 +101,14 @@ class ScreenReader:
         self.selections: dict = {}       # text element -> (range, text) last seen
         self.gestures = dict(GLOBAL_GESTURES)
         self.browse_gestures = dict(BROWSE_GESTURES)
+        self.modal = None                # elements list, find, menu
+        self.last_find = ""
+        self.word = ""                   # the word being typed (speak typed words)
+        self._last_char_report = (0.0, None)
+        self._last_mouse_text: Optional[str] = None
+        self.braille = None              # braille.Display, when one is connected
+        self.addon_gestures: dict = {}   # gesture -> callable, from add-ons
+        self.save_config: Callable[[], None] = lambda: None
 
     # Helpers ------------------------------------------------------------------------------------
     @property
@@ -95,6 +117,8 @@ class ScreenReader:
 
     def say(self, text: str, interrupt: bool = True) -> None:
         self.speech.speak(text, interrupt)
+        if self.braille is not None and text:
+            self.braille.show(text)
 
     def _make_buffer(self, web_area: Any) -> Buffer:
         started = time.monotonic()
@@ -190,6 +214,18 @@ class ScreenReader:
         if gesture == "control":
             self.speech.cancel()
             return False
+        if self.modal is not None:
+            used = self.modal.handle(gesture, char)
+            if self.modal.closed:
+                self.modal = None
+            return used
+        addon = self.addon_gestures.get(gesture)
+        if addon is not None:
+            try:
+                addon()
+            except Exception:
+                log.exception("add-on gesture %s failed", gesture)
+            return True
         command = self.gestures.get(gesture)
         if command:
             log.info("gesture %s -> %s", gesture, command)
@@ -226,11 +262,23 @@ class ScreenReader:
         return len(key) == 1                  # other characters do not type into the page
 
     def _echo(self, gesture: str, char: str) -> None:
-        if not self.conf["keyboard"]["speakTypedCharacters"] or not char or not char.isprintable():
+        if not char or not char.isprintable():
+            if gesture in ("enter", "tab"):
+                self._typed_word_done()
             return
         if any(m in gesture.split("+")[:-1] for m in ("command", "control", "nvda")):
             return
-        self.speech.speak_character(char)
+        if char.isalnum():
+            self.word += char
+        if self.conf["keyboard"]["speakTypedCharacters"]:
+            self.speech.speak_character(char)
+        if not char.isalnum():
+            self._typed_word_done(interrupt=not self.conf["keyboard"]["speakTypedCharacters"])
+
+    def _typed_word_done(self, interrupt: bool = True) -> None:
+        if self.word and self.conf["keyboard"]["speakTypedWords"]:
+            self.speech.speak(self.word, interrupt=interrupt)
+        self.word = ""
 
     # Browse mode commands ---------------------------------------------------------------------
     def _speak_line_text(self, text: str) -> None:
@@ -405,6 +453,155 @@ class ScreenReader:
     def cmd_activate_navigator(self):
         if self.navigator is not None:
             self.navigator.perform("AXPress")
+
+    # Modal screens, tables, characters -----------------------------------------------------------
+    def _announce_browse(self, text: str) -> None:
+        self._speak_line_text(text)
+
+    def cmd_elements_list(self):
+        if self.browse_mode:
+            self.speech.cancel()
+            self.modal = ElementsList(self.say, self.buffer, self._activate_element, self._announce_browse)
+
+    def _activate_element(self, element: Any) -> None:
+        if not element.perform("AXPress") and hasattr(element, "focus"):
+            element.focus()
+
+    def cmd_find(self):
+        if self.buffer is not None:
+            self.speech.cancel()
+            self.focus_mode = False
+
+            def announce(text):
+                if self.modal is not None and isinstance(self.modal, Find):
+                    self.last_find = self.modal.text
+                self._announce_browse(text)
+            self.modal = Find(self.say, self.buffer, announce, self.speech.speak_character, self.last_find)
+
+    def _find_again(self, forward: bool):
+        if self.buffer is None or not self.last_find:
+            return self.cmd_find()
+        result = self.buffer.find(self.last_find, forward)
+        self._announce_browse(result if result is not None else _('text "%s" not found') % self.last_find)
+
+    def cmd_find_next(self): self._find_again(True)
+    def cmd_find_previous(self): self._find_again(False)
+
+    def _table(self, d_row: int, d_col: int):
+        if self.buffer is None:
+            return
+        self._announce_browse(self.buffer.table_move(d_row, d_col))
+
+    def cmd_table_next_column(self): self._table(0, 1)
+    def cmd_table_previous_column(self): self._table(0, -1)
+    def cmd_table_next_row(self): self._table(1, 0)
+    def cmd_table_previous_row(self): self._table(-1, 0)
+
+    def cmd_report_current_character(self):
+        """The character at the caret; pressed twice quickly, its description ("alfa")."""
+        char = ""
+        if self.browse_mode:
+            char = self.buffer.char()
+        elif self.focus is not None and self.focus.role in TEXT_ROLES:
+            rng = self.focus.get_range("AXSelectedTextRange")
+            value = self.focus.get("AXValue") or ""
+            if rng and rng[0] < len(value):
+                char = value[rng[0]]
+        if not char or char == "\n":
+            self.say(_("blank"))
+            return
+        now = time.monotonic()
+        last_time, last_char = self._last_char_report
+        self._last_char_report = (now, char)
+        if last_char == char and now - last_time < 0.5:
+            desc = symbols.description(char)
+            if desc:
+                self.say(_("cap %s") % desc if char.isupper() else desc)
+                return
+        self.speech.speak_character(char)
+
+    def cmd_toggle_typed_words(self):
+        on = not self.conf["keyboard"]["speakTypedWords"]
+        self.conf["keyboard"]["speakTypedWords"] = on
+        self.say(_("Speak typed words {mode}").format(mode=_("on") if on else _("off")))
+
+    def cmd_toggle_mouse_tracking(self):
+        on = not self.conf["mouse"]["enableMouseTracking"]
+        self.conf["mouse"]["enableMouseTracking"] = on
+        self.say(_("Mouse tracking on") if on else _("Mouse tracking off"))
+
+    def cmd_menu(self):
+        """NVDA+N: the NVDA menu with the settings, spoken."""
+        from . import i18n
+        self.speech.cancel()
+        conf = self.conf
+        voices = [None]
+        try:
+            voices += [v[0] for v in type(self.speech).voices()]
+        except Exception:
+            pass
+
+        def set_language(lang):
+            conf["general"]["language"] = lang
+            i18n.set_language(lang)
+
+        def set_voice(voice):
+            conf["speech"]["voice"] = voice
+            self.speech.set_voice(voice)
+
+        def set_rate(rate):
+            conf["speech"]["rate"] = rate
+            self.speech.set_rate(rate)
+
+        def set_level(level):
+            conf["speech"]["symbolLevel"] = self.speech.symbol_level = level
+
+        def flag(section, key):
+            def apply(value):
+                conf[section][key] = value
+            return apply
+
+        on_off = lambda v: _("on") if v else _("off")  # noqa: E731
+        items = [
+            Setting(_label("&Language"), ["auto"] + i18n.available_languages(), conf["general"]["language"], set_language,
+                    lambda v: _("User default") if v == "auto" else v),
+            Setting(_label("&Voice"), voices, conf["speech"]["voice"], set_voice,
+                    lambda v: _("User default") if v is None else v.split(".")[-1]),
+            Setting(_label("&Rate"), [None] + [round(r / 20, 2) for r in range(1, 21)], conf["speech"]["rate"], set_rate,
+                    lambda v: _("User default") if v is None else f"{int(v * 100)}"),
+            Setting(_label("Punctuation/symbol &level:"), list(SYMBOL_LEVELS), conf["speech"]["symbolLevel"], set_level,
+                    lambda v: pgettext("symbolLevel", v)),
+            Setting(_label("Speak typed &characters:"), [True, False], conf["keyboard"]["speakTypedCharacters"],
+                    flag("keyboard", "speakTypedCharacters"), on_off),
+            Setting(_label("Speak typed &words:"), [True, False], conf["keyboard"]["speakTypedWords"],
+                    flag("keyboard", "speakTypedWords"), on_off),
+            Setting(_label("Enable mouse &tracking"), [True, False], conf["mouse"]["enableMouseTracking"],
+                    flag("mouse", "enableMouseTracking"), on_off),
+            Setting(_label("Automatic &Say All on page load"), [True, False],
+                    conf["virtualBuffers"]["autoSayAllOnPageLoad"], flag("virtualBuffers", "autoSayAllOnPageLoad"), on_off),
+            Action(_label("&Save configuration"), lambda: (self.save_config(), self.say(_("Configuration saved")))),
+            Action(_label("E&xit"), self.cmd_quit),
+        ]
+        self.modal = Menu(self.say, items)
+
+    # Mouse and app notifications --------------------------------------------------------------------
+    def mouse_moved(self, element: Any) -> None:
+        if element is None or not self.conf["mouse"]["enableMouseTracking"]:
+            return
+        text = object_speech(element, with_description=False)
+        if text and text != self._last_mouse_text:
+            self._last_mouse_text = text
+            self.say(text)
+
+    def announce(self, text: str) -> None:
+        """An app asked for something to be read (AXAnnouncementRequested)."""
+        if text:
+            self.say(text, interrupt=False)
+
+    def live_region_changed(self, element: Any) -> None:
+        text = descendant_text(element) or name_text(element)
+        if text:
+            self.say(text, interrupt=False)
 
     def _speak_navigator(self):
         self.say(object_speech(self.navigator) if self.navigator is not None else _("No focus"))

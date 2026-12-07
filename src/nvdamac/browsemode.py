@@ -1,28 +1,31 @@
 """Browse mode: a web page as text read with the arrow keys, NVDA's virtual buffer.
 
 The page's accessibility tree (an AXWebArea in Safari, Chrome, Edge, Firefox, Electron apps) is
-flattened into lines: one per heading, link, control, image and run of text. The caret is an offset
-in the joined text, so arrows read by line, character and word as in NVDA, and the quick
-navigation keys (H, K, F, ...) jump between lines of a kind. Works on any element-like objects, so
-it is tested with fakes.
+flattened into lines as NVDA does: text and links in a paragraph share a line, headings, controls,
+list items and table cells start their own. Each line holds segments (a run of text, a link, an
+image, a control) so quick navigation lands on an element and line speech names the elements in it
+("Read link docs for more"). The caret is an offset in the joined text: the arrows read by line,
+character and word. Works on any element-like objects, so it is tested with fakes.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
-from .i18n import _
+from .i18n import _, ngettext
 from .presentation import (LANDMARKS, container_entry_text, container_exit_text, descendant_text,
-                           heading_level, join, name_text, object_speech, role_text, state_texts)
+                           heading_level, join, name_text, object_speech, role_text, state_texts,
+                           value_text)
 
-MAX_NODES = 6000
+MAX_NODES = 8000
 
 CONTAINER_ROLES = ("AXList", "AXTable", "AXGrid", "AXOutline")
 CONTROL_ROLES = ("AXButton", "AXCheckBox", "AXRadioButton", "AXTextField", "AXTextArea", "AXComboBox",
                  "AXPopUpButton", "AXMenuButton", "AXSlider", "AXIncrementor", "AXDateField",
                  "AXColorWell", "AXDisclosureTriangle", "AXProgressIndicator", "AXLevelIndicator")
 EDIT_ROLES = ("AXTextField", "AXTextArea", "AXComboBox", "AXDateField")
+INLINE_ROLES = ("AXStaticText", "AXLink", "AXImage")
 
 # Quick navigation: key -> (kind, NVDA's "no next"/"no previous" messages).
 QUICK_NAV = {
@@ -49,6 +52,10 @@ QUICK_NAV = {
 for _level in range(1, 7):
     QUICK_NAV[str(_level)] = (f"heading{_level}", "No next heading at level {i}", "No previous heading at level {i}")
 
+# Elements list (NVDA+F7): the element types it offers, NVDA's labels.
+ELEMENT_TYPES = (("link", "links"), ("heading", "headings"), ("formField", "form fields"),
+                 ("button", "buttons"), ("landmark", "landmarks"))
+
 
 def _translate_all() -> None:
     """Never called: lists the messages above for tools/import_nvda_locale.py."""
@@ -64,15 +71,48 @@ def _translate_all() -> None:
     _("no previous frame"); _("no next block quote"); _("no previous block quote")
     _("no next embedded object"); _("no previous embedded object")
     _("No next heading at level {i}"); _("No previous heading at level {i}")
-    _("Top"); _("Bottom"); _("blank")
+    _("Top"); _("Bottom"); _("blank"); _("Not in a table cell"); _("Edge of table")
+    _("row %s"); _("column %s"); _("links"); _("headings"); _("form fields"); _("buttons")
+    _("landmarks"); _('text "%s" not found')
+
+
+@dataclass
+class Segment:
+    start: int                    # offset in the line's text
+    end: int
+    element: Any
+    kinds: set = field(default_factory=set)
+    prefix: str = ""              # spoken before the text ("link", "heading level 2")
+    suffix: str = ""              # spoken after it (states, value)
+    cell: Any = None              # the table cell it is in
+    table: Any = None
 
 
 @dataclass
 class Line:
     text: str
-    element: Any
-    kinds: set = field(default_factory=set)
-    containers: tuple = ()        # (element, ...) list/table/landmark ancestors, outermost first
+    segments: list = field(default_factory=list)
+    containers: tuple = ()        # list/table/landmark ancestors, outermost first
+
+    @property
+    def element(self) -> Any:
+        return self.segments[0].element if self.segments else None
+
+    @property
+    def kinds(self) -> set:
+        return set().union(*(s.kinds for s in self.segments)) if self.segments else set()
+
+    def speech(self) -> str:
+        parts = []
+        for seg in self.segments:
+            parts.append(join((seg.prefix, self.text[seg.start:seg.end].strip(), seg.suffix)))
+        return join(parts) if parts else self.text
+
+    def segment_at(self, offset: int) -> Optional[Segment]:
+        for seg in self.segments:
+            if seg.start <= offset < max(seg.end, seg.start + 1):
+                return seg
+        return self.segments[-1] if self.segments else None
 
 
 def _kinds(node: Any) -> set:
@@ -88,13 +128,15 @@ def _kinds(node: Any) -> set:
         kinds.add("visitedLink" if node.get("AXVisited") is True else "unvisitedLink")
     elif role == "AXImage":
         kinds.add("graphic")
-    elif role in ("AXSplitter",) or subrole == "AXContentSeparator":
+    elif role == "AXSplitter" or subrole == "AXContentSeparator":
         kinds.add("separator")
-    elif role in ("AXGroup",) and subrole == "AXBlockquote":
+    elif subrole == "AXBlockquote" or role == "AXBlockquote":
         kinds.add("blockQuote")
+    elif role in ("AXGroup",) and subrole in ("AXEmbeddedObject",):
+        kinds.add("embeddedObject")
     if role in CONTROL_ROLES:
         kinds.add("formField")
-        if role == "AXButton" or role == "AXMenuButton":
+        if role in ("AXButton", "AXMenuButton"):
             kinds.add("button")
         if role in EDIT_ROLES:
             kinds.add("edit")
@@ -104,64 +146,144 @@ def _kinds(node: Any) -> set:
             kinds.add("checkBox")
         if role == "AXRadioButton":
             kinds.add("radioButton")
-    if role in ("AXWebArea",) or subrole in ("AXFrame",):
+    if role == "AXWebArea":
         kinds.add("frame")
     return kinds
-
-
-def line_text(node: Any) -> str:
-    """How a line reads in browse mode: the role first for headings and links, as NVDA does."""
-    role = node.role
-    if role == "AXStaticText":
-        return str(node.get("AXValue", "") or "").strip()
-    if role in ("AXHeading", "AXLink"):
-        return join((role_text(node), *state_texts(node), name_text(node) or descendant_text(node)))
-    if role == "AXImage":
-        return join((role_text(node), name_text(node)))
-    return object_speech(node, with_description=False)
 
 
 def is_container(node: Any) -> bool:
     return node.role in CONTAINER_ROLES or node.subrole in LANDMARKS
 
 
+class _Builder:
+    """Walks the tree once, collecting lines of segments."""
+
+    def __init__(self, max_nodes: int):
+        self.lines: list[Line] = []
+        self.parts: list[tuple[str, Segment]] = []     # the line being built
+        self.containers: tuple = ()
+        self.line_containers: tuple = ()
+        self.pending_kinds: set = set()                 # "listItem" for the next line
+        self.cell = self.table = None
+        self.count, self.max_nodes = 0, max_nodes
+
+    def flush(self) -> None:
+        if not self.parts:
+            return
+        text, segments = "", []
+        for piece, seg in self.parts:
+            if text and not text.endswith(" ") and not piece.startswith(" "):
+                text += " "
+            seg.start, seg.end = len(text), len(text) + len(piece)
+            text += piece
+            segments.append(seg)
+        if text.strip() or any(s.prefix for s in segments):
+            if self.pending_kinds:
+                segments[0].kinds |= self.pending_kinds
+                self.pending_kinds = set()
+            self.lines.append(Line(text, segments, self.line_containers))
+        self.parts = []
+
+    def add(self, piece: str, node: Any, prefix: str = "", suffix: str = "", block: bool = False) -> None:
+        if block:
+            self.flush()
+        if not self.parts:
+            self.line_containers = self.containers
+        seg = Segment(0, 0, node, _kinds(node), prefix, suffix, self.cell, self.table)
+        self.parts.append((piece, seg))
+        if block:
+            self.flush()
+
+    def walk(self, node: Any) -> None:
+        self.count += 1
+        if self.count > self.max_nodes:
+            return
+        role, subrole = node.role, node.subrole
+        if role == "AXStaticText":
+            value = str(node.get("AXValue", "") or "")
+            if value.strip():
+                self.add(value.strip(), node)
+        elif role == "AXLink":
+            text = name_text(node) or descendant_text(node)
+            self.add(text, node, prefix=join((role_text(node), *state_texts(node))))
+        elif role == "AXImage":
+            self.add(name_text(node), node, prefix=role_text(node))
+        elif role == "AXHeading":
+            text = name_text(node) or descendant_text(node)
+            self.add(text, node, prefix=role_text(node), block=True)
+        elif role in CONTROL_ROLES:
+            # The text is what the arrows read over; the line speaks as NVDA reads a control.
+            self.add(join((name_text(node), value_text(node))), node, prefix=role_text(node), block=True)
+            if self.lines and self.lines[-1].segments[-1].element is node:
+                self.lines[-1]._speech_override = object_speech(node, with_description=False)
+        elif is_container(node):
+            self.flush()
+            outer = self.containers
+            self.containers = outer + (node,)
+            first = len(self.lines)
+            kind = "landmark" if subrole in LANDMARKS else ("table" if role in ("AXTable", "AXGrid") else "list")
+            outer_table, outer_cell = self.table, self.cell
+            if role in ("AXTable", "AXGrid"):
+                self.table = node
+            for child in node.get("AXChildren") or []:
+                if role == "AXList":
+                    self.flush()
+                    self.pending_kinds = {"listItem"}
+                self.walk(child)
+                if role == "AXList":
+                    self.flush()
+            self.flush()
+            self.pending_kinds = set()
+            if len(self.lines) > first:
+                self.lines[first].segments[0].kinds.add(kind)
+            self.containers = outer
+            self.table, self.cell = outer_table, outer_cell
+        elif role == "AXCell":
+            self.flush()
+            outer = self.cell
+            self.cell = node
+            before = len(self.lines)
+            for child in node.get("AXChildren") or []:
+                self.walk(child)
+            self.flush()
+            if len(self.lines) == before:          # an empty cell still gets a line, as in NVDA
+                self.add("", node, prefix=_("blank"), block=True)
+            self.cell = outer
+        else:
+            block = role in ("AXGroup", "AXRow", "AXParagraph", "AXWebArea", "AXSplitter", "AXList") or \
+                role not in INLINE_ROLES
+            if block:
+                self.flush()
+            for child in node.get("AXChildren") or []:
+                self.walk(child)
+            if block:
+                self.flush()
+
+
 def flatten(root: Any, max_nodes: int = MAX_NODES) -> list[Line]:
-    """The page's lines, in reading order."""
-    lines: list[Line] = []
-    count = 0
-
-    def add(node: Any, containers: tuple, extra_kinds: set) -> None:
-        text = line_text(node)
-        if text:
-            lines.append(Line(text, node, _kinds(node) | extra_kinds, containers))
-
-    def walk(node: Any, containers: tuple, extra_kinds: set) -> None:
-        nonlocal count
-        count += 1
-        if count > max_nodes:
-            return
-        role = node.role
-        if is_container(node):
-            containers = containers + (node,)
-            first = len(lines)
-            kind = "landmark" if node.subrole in LANDMARKS else ("table" if role in ("AXTable", "AXGrid") else "list")
-            for i, child in enumerate(node.get("AXChildren") or []):
-                walk(child, containers, {"listItem"} if role == "AXList" else set())
-            if len(lines) > first:
-                lines[first].kinds.add(kind)
-            return
-        if role in ("AXStaticText", "AXHeading", "AXLink", "AXImage") or role in CONTROL_ROLES:
-            add(node, containers, extra_kinds)
-            return
-        start = len(lines)
-        for child in node.get("AXChildren") or []:
-            walk(child, containers, extra_kinds if len(lines) == start else set())
-            if len(lines) > start:
-                extra_kinds = set()
-
+    builder = _Builder(max_nodes)
     for child in root.get("AXChildren") or []:
-        walk(child, (), set())
-    return lines
+        builder.walk(child)
+    builder.flush()
+    return builder.lines
+
+
+def line_speech(line: Line) -> str:
+    return getattr(line, "_speech_override", None) or line.speech()
+
+
+def cell_coordinates(cell: Any, table: Any) -> tuple[int, int]:
+    """(row, column), 0-based, of a table cell."""
+    rows = table.get("AXRows") or [c for c in (table.get("AXChildren") or []) if c.role == "AXRow"]
+    if hasattr(cell, "get_range"):
+        r, c = cell.get_range("AXRowIndexRange"), cell.get_range("AXColumnIndexRange")
+        if r and c:
+            return r[0], c[0]
+    row = cell.get("AXParent")
+    r = next((i for i, x in enumerate(rows) if x == row), 0)
+    cells = (row.get("AXChildren") or []) if row is not None else []
+    c = next((i for i, x in enumerate(cells) if x == cell), 0)
+    return r, c
 
 
 class Buffer:
@@ -178,10 +300,9 @@ class Buffer:
         self.text = "\n".join(line.text for line in self.lines)
         self.caret = 0
 
-    # Positions --------------------------------------------------------------------------------
+    # Positions ----------------------------------------------------------------------------------
     @property
     def index(self) -> int:
-        """The line the caret is on."""
         lo, hi = 0, len(self.starts) - 1
         while lo < hi:
             mid = (lo + hi + 1) // 2
@@ -194,6 +315,16 @@ class Buffer:
     @property
     def current(self) -> Optional[Line]:
         return self.lines[self.index] if self.lines else None
+
+    @property
+    def segment(self) -> Optional[Segment]:
+        line = self.current
+        return line.segment_at(self.caret - self.starts[self.index]) if line else None
+
+    @property
+    def element(self) -> Any:
+        seg = self.segment
+        return seg.element if seg else None
 
     def _containers_speech(self, old: int, new: int) -> list[str]:
         if not self.lines or old == new:
@@ -210,11 +341,21 @@ class Buffer:
     def _go_line(self, new: int) -> str:
         old = self.index
         self.caret = self.starts[new]
-        return join((*self._containers_speech(old, new), self.lines[new].text))
+        return join((*self._containers_speech(old, new), line_speech(self.lines[new])))
 
-    # Movement: each returns what to speak -----------------------------------------------------
+    def _go_segment(self, i: int, seg: Segment) -> str:
+        old = self.index
+        self.caret = self.starts[i] + seg.start
+        line = self.lines[i]
+        if len(line.segments) == 1:
+            text = line_speech(line)
+        else:
+            text = join((seg.prefix, line.text[seg.start:seg.end].strip(), seg.suffix))
+        return join((*self._containers_speech(old, i), text))
+
+    # Movement: each returns what to speak ---------------------------------------------------------
     def line(self) -> str:
-        return self.current.text if self.current else _("blank")
+        return line_speech(self.current) if self.current else _("blank")
 
     def next_line(self) -> str:
         if not self.lines:
@@ -283,35 +424,109 @@ class Buffer:
         self.caret = prev.start()
         return prev.group(0)
 
+    def _segments(self, forward: bool):
+        """(line index, segment) after (or before) the caret, in order."""
+        here = self.index
+        offset = self.caret - self.starts[here] if self.lines else 0
+        if forward:
+            for seg in self.lines[here].segments if self.lines else []:
+                if seg.start > offset:
+                    yield here, seg
+            for i in range(here + 1, len(self.lines)):
+                for seg in self.lines[i].segments:
+                    yield i, seg
+        else:
+            if self.lines:
+                for seg in reversed(self.lines[here].segments):
+                    if seg.start < offset:
+                        yield here, seg
+            for i in range(here - 1, -1, -1):
+                for seg in reversed(self.lines[i].segments):
+                    yield i, seg
+
     def quick_nav(self, key: str, forward: bool) -> str:
         kind, next_error, previous_error = QUICK_NAV[key]
-        indices = range(self.index + 1, len(self.lines)) if forward else range(self.index - 1, -1, -1)
-        for i in indices:
-            if kind in self.lines[i].kinds:
-                return self._go_line(i)
+        for i, seg in self._segments(forward):
+            if kind in seg.kinds:
+                return self._go_segment(i, seg)
         error = next_error if forward else previous_error
         return _(error).format(i=key) if "{i}" in error else _(error)
 
     def move_to(self, element: Any) -> bool:
-        """Puts the caret on the line of an element (focus moved there, e.g. by Tab)."""
+        """Puts the caret on an element (focus moved there, e.g. by Tab)."""
         for i, line in enumerate(self.lines):
-            if line.element == element:
-                self.caret = self.starts[i]
-                return True
+            for seg in line.segments:
+                if seg.element == element:
+                    self.caret = self.starts[i] + seg.start
+                    return True
         return False
 
     def lines_from_caret(self) -> list[tuple[int, str]]:
-        return [(i, self.lines[i].text) for i in range(self.index, len(self.lines))]
+        return [(i, line_speech(self.lines[i])) for i in range(self.index, len(self.lines))]
 
     def go_to_index(self, i: int) -> None:
         if 0 <= i < len(self.lines):
             self.caret = self.starts[i]
 
+    # Tables -------------------------------------------------------------------------------------
+    def table_move(self, d_row: int, d_col: int) -> str:
+        """NVDA's table navigation: to the cell next to the current one in a direction."""
+        seg = self.segment
+        if seg is None or seg.cell is None or seg.table is None:
+            return _("Not in a table cell")
+        row, col = cell_coordinates(seg.cell, seg.table)
+        target = (row + d_row, col + d_col)
+        for i, line in enumerate(self.lines):
+            for s in line.segments:
+                if s.table == seg.table and s.cell is not None and s.cell != seg.cell and \
+                        cell_coordinates(s.cell, s.table) == target:
+                    self.caret = self.starts[i] + s.start
+                    header = ""
+                    if d_col:
+                        header = _("column %s") % (target[1] + 1)
+                    elif d_row:
+                        header = _("row %s") % (target[0] + 1)
+                    return join((header, self._cell_text(s.cell)))
+        return _("Edge of table")
+
+    def _cell_text(self, cell: Any) -> str:
+        return join(line_speech(l) for l in self.lines if l.segments and l.segments[0].cell == cell)
+
+    # Elements list and find -----------------------------------------------------------------------
+    def elements(self, kind: str) -> list[tuple[str, int, Segment]]:
+        """(label, line index, segment) of each element of a kind, for the elements list."""
+        out = []
+        for i, line in enumerate(self.lines):
+            for seg in line.segments:
+                if kind in seg.kinds:
+                    text = line.text[seg.start:seg.end].strip() or line_speech(line)
+                    if kind == "heading":
+                        level = next((k[-1] for k in seg.kinds if k.startswith("heading") and k[-1].isdigit()), "")
+                        text = f"{level} {text}".strip()
+                    elif kind == "landmark":
+                        text = join(container_entry_text(c) for c in line.containers[-1:]) or text
+                    out.append((text, i, seg))
+        return out
+
+    def go_to(self, i: int, seg: Segment) -> str:
+        return self._go_segment(i, seg)
+
+    def find(self, text: str, forward: bool = True) -> Optional[str]:
+        if not text:
+            return None
+        haystack, needle = self.text.lower(), text.lower()
+        pos = haystack.find(needle, self.caret + 1) if forward else haystack.rfind(needle, 0, self.caret)
+        if pos < 0:
+            return None
+        old = self.index
+        self.caret = pos
+        return join((*self._containers_speech(old, self.index), line_speech(self.current)))
+
 
 def web_area_of(element: Any, limit: int = 60) -> Optional[Any]:
     """The AXWebArea an element is in, if it is in a web page."""
     node = element
-    for _ in range(limit):
+    for _i in range(limit):
         if node is None:
             return None
         if node.role == "AXWebArea":

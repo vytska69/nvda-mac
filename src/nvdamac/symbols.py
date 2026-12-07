@@ -134,3 +134,26 @@ def process(text: str, level: str = "some", lang: Optional[str] = None) -> str:
 
 def character(char: str, lang: Optional[str] = None) -> str:
     return processor(lang or i18n.language).character(char)
+
+
+@functools.lru_cache(maxsize=8)
+def _descriptions(lang: str) -> dict[str, str]:
+    """NVDA's characterDescriptions.dic: "a\talfa" (the phonetic alphabet and similar)."""
+    table: dict[str, str] = {}
+    for candidate in ("en", lang.split("_")[0], lang):
+        path = i18n.LOCALE_DIR / candidate / "characterDescriptions.dic"
+        if not path.exists():
+            continue
+        for raw in path.read_text(encoding="utf-8").lstrip("\ufeff").splitlines():
+            if not raw or raw.startswith("#") or "\t" not in raw:
+                continue
+            char, *descs = raw.split("\t")
+            if len(char) == 1 and descs:
+                table[char] = descs[0]
+    return table
+
+
+def description(char: str, lang: Optional[str] = None) -> Optional[str]:
+    """How NVDA describes a character when it is reported twice ("a" -> "alfa")."""
+    lang = lang or i18n.language
+    return _descriptions(lang).get(char.lower()) or _descriptions(lang).get(char)

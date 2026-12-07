@@ -25,12 +25,22 @@ class BaseSpeech:
     def speak(self, text: str, interrupt: bool = True, done: Optional[Callable[[], None]] = None) -> None:
         raise NotImplementedError
 
+    cap_pitch_change = 30          # percent, NVDA's default "capital pitch change"
+
     def speak_character(self, char: str, interrupt: bool = True) -> None:
-        """One character, as when arrowing over it: symbols always by name, "space", "tab"."""
+        """One character, as when arrowing over it: symbols always by name, "space", "tab";
+        capitals at a higher pitch, as NVDA."""
         if not char:
             return
         name = symbols.character(char)
-        self.speak(name if name != char or not char.strip() else char, interrupt, raw=True)
+        pitch = 1 + self.cap_pitch_change / 100 if char.isupper() else None
+        self.speak(name if name != char or not char.strip() else char, interrupt, raw=True, pitch=pitch)
+
+    def set_voice(self, voice: Optional[str]) -> None:
+        pass
+
+    def set_rate(self, rate: Optional[float]) -> None:
+        self.rate = rate
 
     def speak_lines(self, lines: list[tuple[int, str]], on_line: Callable[[int], None]) -> None:
         """Say all: speaks the lines in turn, calling on_line(i) as each starts (moves the caret)."""
@@ -71,7 +81,7 @@ class Speech(BaseSpeech):
         self.synth.setDelegate_(self.delegate)
 
     def speak(self, text: str, interrupt: bool = True, done: Optional[Callable[[], None]] = None,
-              started: Optional[Callable[[], None]] = None, raw: bool = False) -> None:
+              started: Optional[Callable[[], None]] = None, raw: bool = False, pitch: Optional[float] = None) -> None:
         if not text or not self.enabled:
             return
         spoken = text if raw else self.prepare(text)
@@ -85,9 +95,16 @@ class Speech(BaseSpeech):
             utterance.setVoice_(self.voice)
         if self.rate is not None:
             utterance.setRate_(self.rate)
+        if pitch is not None:
+            utterance.setPitchMultiplier_(pitch)
         if started or done:
             self.callbacks[utterance] = (started, done)
         self.synth.speakUtterance_(utterance)
+
+    def set_voice(self, voice: Optional[str]) -> None:
+        AV = self.AV
+        self.voice = (AV.AVSpeechSynthesisVoice.voiceWithIdentifier_(voice) or
+                      AV.AVSpeechSynthesisVoice.voiceWithLanguage_(voice)) if voice else None
 
     def cancel(self) -> None:
         self.callbacks.clear()
@@ -136,7 +153,7 @@ class LogSpeech(BaseSpeech):
         self.echo = echo
 
     def speak(self, text: str, interrupt: bool = True, done: Optional[Callable[[], None]] = None,
-              started: Optional[Callable[[], None]] = None, raw: bool = False) -> None:
+              started: Optional[Callable[[], None]] = None, raw: bool = False, pitch: Optional[float] = None) -> None:
         if not text or not self.enabled:
             return
         spoken = text if raw else self.prepare(text)

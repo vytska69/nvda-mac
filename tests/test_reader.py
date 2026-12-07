@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from nvdamac import config, i18n, symbols
-from nvdamac.browsemode import Buffer, flatten
+from nvdamac.browsemode import Buffer, flatten, line_speech
 from nvdamac.core import ScreenReader
 from nvdamac.keyboard import COMMAND, CONTROL, OPTION, SHIFT, gesture_name
 from nvdamac.presentation import object_speech
@@ -116,7 +116,7 @@ def page():
 def test_browse_lines_and_quick_navigation():
     root = page()
     buffer = Buffer(root)
-    assert [l.text for l in buffer.lines] == [
+    assert [line_speech(l) for l in buffer.lines] == [
         "heading level 1 Welcome", "First paragraph.", "link Home", "link News",
         "Search edit blank", "Go button", "heading level 2 End"]
     assert buffer.next_line() == "First paragraph."
@@ -131,6 +131,44 @@ def test_browse_lines_and_quick_navigation():
     assert buffer.quick_nav("b", True) == "Go button"
     assert buffer.next_line() == "heading level 2 End"
     assert buffer.next_line() == "Bottom"
+
+
+def test_inline_links_share_a_line():
+    para = Fake("AXGroup", [text("Read"), Fake("AXLink", [text("the docs")]), text("first.")])
+    buffer = Buffer(Fake("AXWebArea", [para, Fake("AXLink", [text("Next")])]))
+    assert [l.text for l in buffer.lines] == ["Read the docs first.", "Next"]
+    assert buffer.line() == "Read link the docs first."
+    assert buffer.quick_nav("k", True) == "link the docs"
+    assert buffer.char() == "t"
+    assert buffer.quick_nav("k", True) == "link Next"
+
+
+def table_page():
+    def row(*cells):
+        return Fake("AXRow", [Fake("AXCell", [text(c)]) for c in cells])
+    table = Fake("AXTable", [row("Name", "Age"), row("Ann", "30"), row("Bob", "41")])
+    table.attrs["AXRows"] = table.attrs["AXChildren"]
+    table.attrs["AXColumns"] = [Fake("AXColumn"), Fake("AXColumn")]
+    return Fake("AXWebArea", [text("Before"), table])
+
+
+def test_tables():
+    buffer = Buffer(table_page())
+    assert buffer.table_move(0, 1) == "Not in a table cell"
+    assert buffer.quick_nav("t", True) == "table with 3 rows and 2 columns Name"
+    assert buffer.table_move(0, 1) == "column 2 Age"
+    assert buffer.table_move(1, 0) == "row 2 30"
+    assert buffer.table_move(0, 1) == "Edge of table"
+    assert buffer.table_move(1, -1) == "column 1 Bob" or buffer.line() == "Bob"
+
+
+def test_elements_and_find():
+    buffer = Buffer(page())
+    assert [e[0] for e in buffer.elements("heading")] == ["1 Welcome", "2 End"]
+    assert [e[0] for e in buffer.elements("link")] == ["Home", "News"]
+    assert buffer.find("news") == "navigation landmark list with 2 items link News"
+    assert buffer.find("nothing here") is None
+    assert buffer.find("welcome", forward=False) == "out of list out of navigation landmark heading level 1 Welcome"
 
 
 def test_browse_characters_and_words():
@@ -229,3 +267,77 @@ def test_gesture_names():
     assert gesture_name(17, COMMAND) == "command+t"
     assert gesture_name(125, 0) == "downArrow"
     assert gesture_name(999, 0) is None
+
+
+def test_elements_list_find_and_menu():
+    r, speech = reader()
+    r.focus_changed(page())
+    assert r.handle_key("nvda+f7") and speech.spoken[-1] == "Elements List links Home 1 of 2"
+    r.handle_key("downArrow")
+    assert speech.spoken[-1] == "News 2 of 2"
+    r.handle_key("tab")
+    assert speech.spoken[-1] == "headings 1 Welcome 1 of 2"
+    r.handle_key("e", "e")
+    assert speech.spoken[-1] == "2 End 2 of 2"
+    r.handle_key("enter")
+    assert r.modal is None and speech.spoken[-1] == "heading level 2 End"
+    r.handle_key("command+upArrow")
+    r.handle_key("nvda+command+f")
+    for ch in "home":
+        r.handle_key(ch, ch)
+    r.handle_key("enter")
+    assert "link Home" in speech.spoken[-1] and r.last_find == "home"
+    r.handle_key("nvda+f3")
+    assert speech.spoken[-1] == "text home not found"      # quotes fall below punctuation level some
+    r.handle_key("nvda+n")
+    assert speech.spoken[-1].startswith("NVDA Language")
+    r.handle_key("downArrow"); r.handle_key("downArrow"); r.handle_key("downArrow")
+    assert speech.spoken[-1] == "Punctuation slash symbol level some"
+    r.handle_key("rightArrow")
+    assert speech.spoken[-1] == "most" and r.conf["speech"]["symbolLevel"] == "most"
+    r.handle_key("escape")
+    assert r.modal is None
+
+
+def test_typed_words_and_character_description():
+    r, speech = reader(keyboard={"speakTypedCharacters": False, "speakTypedWords": True})
+    r.focus_changed(Fake("AXTextField", AXDescription="Name", AXValue=""))
+    for ch in "hi":
+        r.handle_key(ch, ch)
+    r.handle_key("space", " ")
+    assert speech.spoken[-1] == "hi"
+    field = Fake("AXTextField", AXDescription="Name", AXValue="abc")
+    field.range = (0, 0)
+    r.focus_changed(field)
+    r.handle_key("nvda+period")
+    assert speech.spoken[-1] == "a"
+    r.handle_key("nvda+period")
+    assert speech.spoken[-1] == "Alfa"
+
+
+def test_addon_gestures(tmp_path, monkeypatch):
+    from nvdamac import addons
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    plugin_dir = tmp_path / "addons" / "hello" / "globalPlugins"
+    plugin_dir.mkdir(parents=True)
+    (plugin_dir / "hello.py").write_text(
+        "import globalPluginHandler, ui\n"
+        "class GlobalPlugin(globalPluginHandler.GlobalPlugin):\n"
+        "    __gestures = {'kb:NVDA+shift+h': 'hello'}\n"
+        "    def script_hello(self, gesture):\n"
+        "        ui.message('Hello from an add-on')\n")
+    r, speech = reader()
+    assert len(addons.load(r)) == 1
+    assert r.handle_key("nvda+shift+h") and speech.spoken[-1] == "Hello from an add-on"
+    assert addons.gesture_name("kb:control+alt+x") == "control+option+x"
+
+
+def test_mouse_and_announcements():
+    r, speech = reader()
+    r.mouse_moved(Fake("AXButton", AXTitle="Save"))
+    r.mouse_moved(Fake("AXButton", AXTitle="Save"))
+    assert speech.spoken == ["Save button"]
+    r.announce("Download complete")
+    assert speech.spoken[-1] == "Download complete"
+    r.live_region_changed(Fake("AXGroup", [text("3 new messages")]))
+    assert speech.spoken[-1] == "3 new messages"

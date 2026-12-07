@@ -15,6 +15,7 @@ log = logging.getLogger(__name__)
 DEFAULTS = {
     "general": {"language": "auto"},
     "speech": {
+        "synth": "system",          # system (AVSpeechSynthesizer) or espeak (eSpeak NG, NVDA's default)
         "voice": None,              # a voice language ("lt-LT") or identifier; None: the system's
         "rate": None,               # 0.0-1.0; None: the system's
         "symbolLevel": "some",      # none, some, most, all
@@ -30,6 +31,8 @@ DEFAULTS = {
         "autoFocusFocusableElements": True,     # focus mode when focus lands on an edit field
         "passThroughAudioIndication": False,
     },
+    "mouse": {"enableMouseTracking": True},
+    "braille": {"enabled": True},
     "presentation": {"reportObjectDescriptions": True, "reportObjectPositionInformation": True},
 }
 

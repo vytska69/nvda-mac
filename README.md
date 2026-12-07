@@ -6,7 +6,7 @@ edit fields read by character, word and line as the caret moves, and everything 
 NVDA's own words in every language NVDA is translated into. It runs on the public macOS
 Accessibility API (`AXUIElement`, `AXObserver`) and speaks with the system voices.
 
-Status: **early (0.2)**. It runs and is tested off a Mac with fake elements and on macOS CI, but has
+Status: **early (0.3)**. It runs and is tested off a Mac with fake elements and on macOS CI, but has
 not yet been used with real apps; expect bugs, and please report them.
 
 ## Install and run
@@ -19,6 +19,14 @@ python3 -m pip install -e .
 nvdamac                       # or: python3 -m nvdamac
 ```
 
+Better, build the app and start that, so the permissions belong to it rather than to Terminal (and
+it can go in Login Items):
+
+```sh
+tools/make_app.sh          # dist/NVDA for Mac.app; log in ~/Library/Logs/nvda-mac.log
+open "dist/NVDA for Mac.app"
+```
+
 The first time, macOS asks for permissions. In System Settings > Privacy & Security, allow the app
 you start it from (Terminal, iTerm, ...) under **Accessibility** and **Input Monitoring**, then start
 it again. Turn VoiceOver off first (Command+F5): the NVDA key is the same as VoiceOver's.
@@ -28,7 +36,8 @@ Options (saved in `~/Library/Application Support/nvda-mac/nvda.json`):
 | Option | |
 |---|---|
 | `--language lt` | NVDA's language: any of `nvdamac --list-languages`; `auto` follows macOS |
-| `--voice lt-LT` | a system voice, by language or by identifier from `nvdamac --list-voices` |
+| `--synth espeak` | eSpeak NG, NVDA's default synthesiser (`brew install espeak-ng`); `system` for the macOS voices |
+| `--voice lt-LT` | a voice, by language or by identifier from `nvdamac --list-voices` |
 | `--rate 0.5` | speech rate, 0.0 to 1.0 |
 | `--symbol-level some` | punctuation: none, some, most, all |
 | `--no-speech` | print what would be spoken instead of speaking |
@@ -59,6 +68,9 @@ The NVDA key is **Control+Option**. Browse mode needs no NVDA key: it is the arr
 | Escape | back to browse mode from focus mode |
 | NVDA+Space | browse / focus mode |
 | NVDA+F5 | re-read the page |
+| NVDA+F7 | elements list: Up/Down, Tab for the type (links, headings, form fields, buttons, landmarks), a letter jumps, Enter goes there, Shift+Enter activates, Escape |
+| NVDA+Command+F | find; NVDA+F3 / NVDA+Shift+F3 find next / previous |
+| NVDA+Command+arrows | table: next / previous cell in a row or column |
 
 Shift with any quick navigation key goes backwards. A page that finishes loading is read from the
 top (say all), as NVDA does.
@@ -76,6 +88,10 @@ top (say all), as NVDA does.
 | NVDA+S | speech on / off |
 | NVDA+P | punctuation level |
 | NVDA+2 | speak typed characters on / off |
+| NVDA+3 | speak typed words on / off |
+| NVDA+Period | current character; twice: its description ("Alfa") |
+| NVDA+M | mouse tracking on / off |
+| NVDA+N | NVDA menu: settings (language, voice, rate, punctuation, typing echo, mouse tracking, say all on load), save, exit. Up/Down, Left/Right to change, Enter, Escape |
 | NVDA+Shift+Up / Down | navigator object: parent / first child |
 | NVDA+Shift+Left / Right | navigator object: previous / next |
 | NVDA+Shift+O | report the navigator object |
@@ -84,7 +100,30 @@ top (say all), as NVDA does.
 | NVDA+Q | quit |
 
 In edit fields the arrows read as the caret moves: characters, words with Option, lines with
-Up/Down; selections are spoken, and typed characters are echoed.
+Up/Down; selections are spoken, and typed characters and words are echoed. Capitals are spoken at a
+higher pitch. With the mouse, what is under the pointer is read. Announcements apps make
+(`AXAnnouncementRequested`) and live regions on web pages are read as they come.
+
+### Braille
+
+Braille goes through [BRLTTY](https://brltty.app), which drives the displays on macOS: with BRLTTY
+running (`libbrlapi`), NVDA for Mac shows what it says on the display.
+
+### Add-ons
+
+NVDA global plugins go in `~/Library/Application Support/nvda-mac/addons/<name>/globalPlugins/`. The
+parts of NVDA's add-on API that do not depend on Windows are there (`globalPluginHandler`, `ui`,
+`api`, `speech`, `scriptHandler.script`, `addonHandler`), so a plugin like this runs unchanged:
+
+```python
+import globalPluginHandler, ui
+
+class GlobalPlugin(globalPluginHandler.GlobalPlugin):
+    __gestures = {"kb:NVDA+shift+h": "hello"}
+
+    def script_hello(self, gesture):
+        ui.message("Hello")
+```
 
 ## How it maps onto NVDA
 
@@ -103,7 +142,10 @@ dictionaries are used unchanged.
 | `languageHandler`, `locale/*/nvda.po` | `i18n.py`, `locale/*/messages.json` |
 | `api`, `globalCommands` | `core.py` |
 | `keyboardHandler` | `keyboard.py` (`CGEventTap`) |
-| `synthDrivers` | `speech.py` (AVSpeechSynthesizer) |
+| `synthDrivers` | `speech.py` (AVSpeechSynthesizer), `espeak.py` (eSpeak NG) |
+| `braille` | `braille.py` (BRLTTY's BrlAPI) |
+| `addonHandler`, `globalPluginHandler` | `addons.py` |
+| elements list, find, NVDA menu, settings | `modes.py` (spoken, no dialogs) |
 | `config` | `config.py` |
 
 Apps that hide their accessibility tree from assistive apps other than VoiceOver are asked for it

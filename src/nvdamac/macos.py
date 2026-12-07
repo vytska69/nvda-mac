@@ -27,6 +27,8 @@ NOTIFICATIONS = (
     "AXSelectedTextChanged",
     "AXLoadComplete",
     "AXTitleChanged",
+    "AXLiveRegionChanged",
+    "AXAnnouncementRequested",
 )
 
 
@@ -72,7 +74,11 @@ class Apps(NSObject):
 
     @objc.python_method
     def _observe(self, pid, element):
-        err, observer = AS.AXObserverCreate(pid, self._notification, None)
+        # The info callback also gets the notification's userInfo (an announcement's text).
+        try:
+            err, observer = AS.AXObserverCreateWithInfoCallback(pid, self._notification_info, None)
+        except Exception:
+            err, observer = AS.AXObserverCreate(pid, self._notification, None)
         if err != 0:
             log.warning("no observer for pid %s (error %s)", pid, err)
             return
@@ -81,6 +87,14 @@ class Apps(NSObject):
         AS.CFRunLoopAddSource(AS.CFRunLoopGetCurrent(), AS.AXObserverGetRunLoopSource(observer),
                               AS.kCFRunLoopDefaultMode)
         self.observers[pid] = observer
+
+    @objc.python_method
+    def _notification_info(self, observer, ref, name, info, refcon):
+        if name == "AXAnnouncementRequested":
+            text = info.get("AXAnnouncementKey") if info is not None else None
+            self.reader.announce(str(text) if text else "")
+            return
+        self._notification(observer, ref, name, refcon)
 
     @objc.python_method
     def _notification(self, observer, ref, name, refcon):
@@ -97,12 +111,40 @@ class Apps(NSObject):
                 self.reader.selection_changed(element)
             elif name == "AXLoadComplete":
                 self.reader.page_loaded(element)
+            elif name == "AXLiveRegionChanged":
+                self.reader.live_region_changed(element)
             elif name == "AXSelectedChildrenChanged":
                 selected = element.get("AXSelectedChildren") or []
                 if selected:
                     self.reader.focus_changed(selected[0])
         except Exception:
             log.exception("notification %s failed", name)
+
+
+class Mouse:
+    """Mouse tracking: what is under the pointer, read when the pointer rests on something new."""
+
+    def __init__(self, reader):
+        from AppKit import NSEvent, NSEventMaskMouseMoved, NSScreen
+
+        self.reader = reader
+        self.system = AS.AXUIElementCreateSystemWide()
+        self.NSEvent, self.NSScreen = NSEvent, NSScreen
+        self.pending = False
+        self.monitor = NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(NSEventMaskMouseMoved, self._moved)
+
+    def _moved(self, event):
+        if not self.pending and self.reader.conf["mouse"]["enableMouseTracking"]:
+            self.pending = True
+            AppHelper.callLater(0.15, self._read)          # wait for the pointer to rest a moment
+
+    def _read(self):
+        self.pending = False
+        point = self.NSEvent.mouseLocation()
+        height = self.NSScreen.screens()[0].frame().size.height   # AX counts from the top
+        err, ref = AS.AXUIElementCopyElementAtPosition(self.system, point.x, height - point.y, None)
+        if err == 0 and ref is not None:
+            self.reader.mouse_moved(Element(ref))
 
 
 def run(reader, use_keyboard=True):
@@ -117,5 +159,10 @@ def run(reader, use_keyboard=True):
         modifier |= masks.get(part.strip(), 0)
     tap = KeyboardTap(reader.handle_key, reader.speech.cancel, modifier or CONTROL | OPTION) if use_keyboard else None
     apps.start()
+    try:
+        mouse = Mouse(reader)
+    except Exception:
+        log.exception("no mouse tracking")
+        mouse = None
     AppHelper.runConsoleEventLoop(installInterrupt=True)
-    del tap
+    del tap, mouse
