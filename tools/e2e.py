@@ -119,7 +119,7 @@ def main():
     except Exception:
         nvda.kill()
     print("--- NVDA's own windows in the log")
-    print("\n".join(l for l in open(LOG, errors="replace").read().splitlines() if "nativegui" in l or "dialog" in l)[-6000:])
+    print("\n".join(l for l in open(LOG, errors="replace").read().splitlines() if "nativegui" in l or "dialog" in l or "tap was turned off" in l or "next_pane" in l)[-6000:])
     print("--- NVDA log tail")
     print("\n".join(open(LOG, errors="replace").read().splitlines()[-40:]))
     if failures or not alive:

@@ -102,7 +102,10 @@ def meaningful_count(window: Any, limit: int = 3, nodes: int = 300) -> int:
     stack = [c for c in (window.get("AXChildren") or []) if c.subrole not in
              ("AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton")
              and c.role != "AXToolbar"] if window is not None else []
-    while stack and count < limit and seen < nodes:
+    import time
+    from .ax import busy
+    deadline = time.monotonic() + 0.5
+    while stack and count < limit and seen < nodes and time.monotonic() < deadline and not busy():
         node = stack.pop()
         seen += 1
         if node.role not in STRUCTURE_ROLES:

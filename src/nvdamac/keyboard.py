@@ -128,6 +128,7 @@ class KeyboardTap:
         Q = self.Q
         if event_type in (Q.kCGEventTapDisabledByTimeout, Q.kCGEventTapDisabledByUserInput):
             Q.CGEventTapEnable(self.tap, True)          # macOS turns slow taps off; turn it back on
+            log.warning("keyboard tap was turned off by macOS (%s): NVDA was busy; on again", event_type)
             return event
         if Q.CGEventGetIntegerValueField(event, Q.kCGEventSourceUserData) == SYNTHETIC:
             return event                                 # a key NVDA for Mac sent itself

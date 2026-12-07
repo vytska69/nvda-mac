@@ -230,8 +230,10 @@ def focused_descendant(element: Any, limit: int = 300) -> Any:
         return rows[0] if rows else element         # a list with the focus: its selected item, as NVDA
     if element.role not in FOCUS_CONTAINERS or name_text(element):
         return element
+    from .ax import busy
+    deadline = time.monotonic() + 0.3
     queue, seen = list(element.get("AXChildren") or []), 0
-    while queue and seen < limit:
+    while queue and seen < limit and time.monotonic() < deadline and not busy():
         node = queue.pop(0)
         seen += 1
         if node.get("AXFocused") is True:
@@ -1208,9 +1210,10 @@ class ScreenReader(MoreCommands):
     def _pane_target(self, pane: Any) -> Any:
         """Where F6 puts the focus in a part of a window: its list (a sidebar's), else its text, else
         its first control."""
+        from .ax import busy
         found: dict = {}
-        queue, seen = [pane], 0
-        while queue and seen < 400:
+        queue, seen, deadline = [pane], 0, time.monotonic() + 0.8
+        while queue and seen < 400 and time.monotonic() < deadline and not busy():
             node = queue.pop(0)
             seen += 1
             role = node.role

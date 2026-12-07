@@ -80,6 +80,16 @@ class NVDAPanel(AppKit.NSPanel):
         return True
 
 
+class NVDAReadOnlyField(AppKit.NSTextField):
+    """A read-only text field that Tab still stops at, as on Windows."""
+
+    def acceptsFirstResponder(self):
+        return True
+
+    def canBecomeKeyView(self):
+        return True
+
+
 class NVDADialogController(NSObject):
     """Target of every control of one dialog, the categories list's data source and the window's
     delegate. The Python side is a Dialog."""
@@ -246,7 +256,8 @@ class Dialog:
                     view.setFrame_(rect)
                     view.nvda_step = lambda step, c=control, v=view: self.step(c, v, step)
                 else:                                   # Edit, Text
-                    view = AppKit.NSTextField.alloc().initWithFrame_(rect)
+                    view = (NVDAReadOnlyField if isinstance(control, Text) else AppKit.NSTextField).alloc() \
+                        .initWithFrame_(rect)
                     view.setStringValue_(str(control.get() or ""))
                     if isinstance(control, Text):
                         view.setEditable_(False)

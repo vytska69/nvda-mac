@@ -19,6 +19,17 @@ except ImportError:  # pragma: no cover - exercised only off macOS
 ENABLE_TREE_ATTRIBUTES = ("AXEnhancedUserInterface", "AXManualAccessibility")
 
 
+import time as _time
+
+_busy = {"until": 0.0}
+
+
+def busy() -> bool:
+    """True for a few seconds after an app was slow to answer (one loading a page): NVDA's searches
+    through many elements stop early then, so NVDA stays quick to answer keys."""
+    return _time.monotonic() < _busy["until"]
+
+
 def trusted(prompt: bool = True) -> bool:
     """Whether this process may use the Accessibility API; with prompt, macOS asks the user."""
     options = {AS.kAXTrustedCheckOptionPrompt: bool(prompt)}
@@ -70,7 +81,11 @@ class Element:
         if self.cache is not None and attribute in self.cache:
             value = self.cache[attribute]
             return default if value is None else value
+        started = _time.monotonic()
         err, value = AS.AXUIElementCopyAttributeValue(self.ref, attribute, None)
+        took = _time.monotonic() - started
+        if took > 0.4 or err == -25204:           # kAXErrorCannotComplete: the app did not answer
+            _busy["until"] = _time.monotonic() + 3.0
         if err != 0 or value is None:
             return default
         return _wrap(value)

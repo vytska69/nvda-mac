@@ -172,8 +172,11 @@ def descendant_text(element: Any, limit: int = 400) -> str:
     """Text of the static text below an element (a link's or heading's words)."""
     parts: list[str] = []
 
+    import time
+    deadline = time.monotonic() + 0.4
+
     def walk(node: Any, depth: int) -> None:
-        if depth > 8 or sum(len(p) for p in parts) > limit:
+        if depth > 8 or sum(len(p) for p in parts) > limit or time.monotonic() > deadline:
             return
         for child in node.get("AXChildren") or []:
             if child.role == "AXStaticText":
