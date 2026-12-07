@@ -417,6 +417,11 @@ class Dialog:
         _install_monitor()
         self.window.center()
         bring_to_front(self.window)
+        from PyObjCTools import AppHelper
+        app = AppKit.NSApplication.sharedApplication()
+        AppHelper.callLater(0.5, lambda: log.info("dialog %s: key window %s, active %s, first responder %s",
+                                                  self.title, app.keyWindow() == self.window, app.isActive(),
+                                                  type(self.window.firstResponder()).__name__))
         first = self.table if self.table is not None else self._first_control()
         if first is not None:
             self.window.makeFirstResponder_(first)
@@ -464,6 +469,7 @@ def _install_monitor() -> None:
 
     def handler(event):
         dialog = _key_window_dialog()
+        log.info("key %s in NVDA's window (dialog %s)", event.keyCode(), dialog.title if dialog else None)
         if dialog is None:
             return event
         if event.keyCode() == KEY_TAB and event.modifierFlags() & AppKit.NSEventModifierFlagControl:
