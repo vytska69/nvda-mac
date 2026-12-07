@@ -1,22 +1,24 @@
-# Planas
+# Plan
 
-1. **Prototipas (0.1, padaryta).** Fokuso sekimas per `AXObserver`, objekto aprašas (vardas, rolė,
-   reikšmė, būsenos, pozicija), sistemos balsai, NVDA klavišas per `CGEventTap`, objektų
-   navigacija, Chromium ir Electron medžio įjungimas.
-2. **Tekstas.** Žymeklio judėjimas laukuose (`AXSelectedTextChanged`, `AXTextMarker`): raidės,
-   žodžiai, eilutės, kaip NVDA rodyklėmis; rašomi simboliai ir žodžiai; skyrybos lygiai.
-3. **Nustatymai ir NVDA šerdis.** NVDA konfigūracijos formatas, gestų žemėlapiai, kalbėjimo eilė
-   (prioritetai, „say all“), nustatymų dialogas (wxPython). Tikslas: kuo daugiau NVDA kodo be
-   pakeitimų, keičiant tik platformos sluoksnį.
-4. **Naršyklės režimas.** Virtualus buferis iš Safari ir Chrome AX medžio: H, K, F, T ir kt.
-   greitoji navigacija, elementų sąrašas (NVDA+F7). Sunkiausia dalis: NVDA tai daro C++
-   (`nvdaHelper`), čia reikės greito medžio nuskaitymo.
-5. **eSpeak NG** kaip antras balsų variklis (tas pats, kurį naudoja NVDA).
-6. **Brailis.** liblouis ir brailio ekranų tvarkyklės per IOKit ar HID.
-7. **Add-on'ai.** NVDA add-on'ų API ten, kur jis nepriklauso nuo Windows.
-8. **Programėlė.** `.app` paketas su savo leidimais, paleidimas prisijungus, meniu juostos
-   piktograma.
+Done in 0.2: focus tracking, object speech in NVDA's words, NVDA's translations (65 languages) and
+symbol dictionaries, browse mode with arrows and quick navigation, focus mode, caret reading in edit
+fields, typed character echo, say all, object navigation, settings file.
 
-Žinomos kliūtys: dalis VoiceOver'io naudojamų dalykų nedokumentuota; kai kurios programos savo
-elementus rodo tik VoiceOver'iui; `AXEnhancedUserInterface` kai kuriose programose keičia langų
-animacijas.
+Next, roughly in order:
+
+1. **Test with real apps and fix.** Safari, Chrome, Finder, System Settings, Mail, TextEdit,
+   Terminal. Expect role and attribute differences between WebKit and Chromium.
+2. **Browse mode, closer to NVDA.** Inline text and links on one line (NVDA joins them); tables
+   (Control+Option+arrows through cells, row and column headers); the elements list (NVDA+F7);
+   find (NVDA+Control+F); updating the buffer when the page changes instead of rebuilding it;
+   speed on big pages (one bulk read of the tree instead of an attribute call per node).
+3. **Speech.** eSpeak NG (NVDA's default synthesiser), capital pitch, character descriptions
+   (`characterDescriptions.dic`, NVDA's phonetic letters), a speech dictionary, speak typed words.
+4. **Settings dialog** (NVDA's, in wxPython or AppKit), and a menu bar item.
+5. **Braille.** liblouis tables and display drivers over USB and Bluetooth (IOKit / HID).
+6. **Review cursor**, **mouse tracking**, **notifications** (`AXAnnouncementRequested`, live regions).
+7. **Add-ons**: NVDA's add-on API where it does not depend on Windows.
+8. **An app bundle** with its own permissions, started at login.
+
+Known limits of macOS: some of what VoiceOver uses is undocumented; a few apps expose their elements
+only to VoiceOver; `AXEnhancedUserInterface` changes window animations in some apps.

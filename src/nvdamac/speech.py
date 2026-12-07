@@ -1,45 +1,45 @@
-"""Speech output, NVDA's synthDriver layer: the system voices through AVSpeechSynthesizer.
+"""Speech output, NVDA's speech and synthDriver layers.
 
-eSpeak NG (which NVDA ships) runs on macOS too and can be added as another driver with the same
-methods.
+Text goes through NVDA's symbol processing (punctuation level) before the voice gets it.
+`Speech` uses the system voices through AVSpeechSynthesizer; `LogSpeech` prints (tests,
+--no-speech). eSpeak NG, which NVDA ships, can be added as another driver with the same methods.
 """
 from __future__ import annotations
 
 import logging
+from typing import Callable, Optional
+
+from . import symbols
 
 log = logging.getLogger(__name__)
 
 
-class Speech:
-    """Speaks text; new speech cuts the old off, as NVDA does when focus moves."""
-
-    def __init__(self, voice_language: str | None = None, rate: float | None = None):
-        import AVFoundation as AV
-
-        self.AV = AV
-        self.synth = AV.AVSpeechSynthesizer.alloc().init()
-        self.voice = AV.AVSpeechSynthesisVoice.voiceWithLanguage_(voice_language) if voice_language else None
-        if voice_language and self.voice is None:
-            log.warning("no system voice for %s; using the default voice", voice_language)
-        self.rate = rate
+class BaseSpeech:
+    def __init__(self, symbol_level: str = "some"):
         self.enabled = True
+        self.symbol_level = symbol_level
 
-    def speak(self, text: str, interrupt: bool = True) -> None:
-        if not text or not self.enabled:
+    def prepare(self, text: str, level: Optional[str] = None) -> str:
+        return symbols.process(text, level or self.symbol_level)
+
+    def speak(self, text: str, interrupt: bool = True, done: Optional[Callable[[], None]] = None) -> None:
+        raise NotImplementedError
+
+    def speak_character(self, char: str, interrupt: bool = True) -> None:
+        """One character, as when arrowing over it: symbols always by name, "space", "tab"."""
+        if not char:
             return
-        log.info("speak: %s", text)
-        if interrupt:
-            self.cancel()
-        utterance = self.AV.AVSpeechUtterance.speechUtteranceWithString_(text)
-        if self.voice is not None:
-            utterance.setVoice_(self.voice)
-        if self.rate is not None:
-            utterance.setRate_(self.rate)
-        self.synth.speakUtterance_(utterance)
+        name = symbols.character(char)
+        self.speak(name if name != char or not char.strip() else char, interrupt, raw=True)
+
+    def speak_lines(self, lines: list[tuple[int, str]], on_line: Callable[[int], None]) -> None:
+        """Say all: speaks the lines in turn, calling on_line(i) as each starts (moves the caret)."""
+        self.cancel()
+        for i, text in lines:
+            self.speak(text, interrupt=False, started=lambda i=i: on_line(i))
 
     def cancel(self) -> None:
-        if self.synth.isSpeaking():
-            self.synth.stopSpeakingAtBoundary_(self.AV.AVSpeechBoundaryImmediate)
+        raise NotImplementedError
 
     def toggle(self) -> bool:
         if self.enabled:
@@ -48,21 +48,105 @@ class Speech:
         return self.enabled
 
 
-class LogSpeech:
+class Speech(BaseSpeech):
+    """The system voices (AVSpeechSynthesizer)."""
+
+    def __init__(self, voice: Optional[str] = None, rate: Optional[float] = None, symbol_level: str = "some"):
+        super().__init__(symbol_level)
+        import AVFoundation as AV
+
+        self.AV = AV
+        self.synth = AV.AVSpeechSynthesizer.alloc().init()
+        self.voice = None
+        if voice:
+            self.voice = AV.AVSpeechSynthesisVoice.voiceWithIdentifier_(voice) or \
+                AV.AVSpeechSynthesisVoice.voiceWithLanguage_(voice)
+            if self.voice is None:
+                log.warning("no system voice %s; using the default voice", voice)
+        self.rate = rate
+        self.callbacks: dict = {}       # AVSpeechUtterance -> (started, done); keeps it alive too
+
+        self.delegate = _delegate_class().alloc().init()
+        self.delegate.speech = self
+        self.synth.setDelegate_(self.delegate)
+
+    def speak(self, text: str, interrupt: bool = True, done: Optional[Callable[[], None]] = None,
+              started: Optional[Callable[[], None]] = None, raw: bool = False) -> None:
+        if not text or not self.enabled:
+            return
+        spoken = text if raw else self.prepare(text)
+        if not spoken.strip():
+            return
+        log.info("speak: %s", spoken)
+        if interrupt:
+            self.cancel()
+        utterance = self.AV.AVSpeechUtterance.speechUtteranceWithString_(spoken)
+        if self.voice is not None:
+            utterance.setVoice_(self.voice)
+        if self.rate is not None:
+            utterance.setRate_(self.rate)
+        if started or done:
+            self.callbacks[utterance] = (started, done)
+        self.synth.speakUtterance_(utterance)
+
+    def cancel(self) -> None:
+        self.callbacks.clear()
+        if self.synth.isSpeaking():
+            self.synth.stopSpeakingAtBoundary_(self.AV.AVSpeechBoundaryImmediate)
+
+    @staticmethod
+    def voices() -> list[tuple[str, str, str]]:
+        import AVFoundation as AV
+        return [(str(v.identifier()), str(v.name()), str(v.language())) for v in AV.AVSpeechSynthesisVoice.speechVoices()]
+
+
+_DELEGATE = None
+
+
+def _delegate_class():
+    """AVSpeechSynthesizer's delegate, defined once (an Objective-C class can be defined only once)."""
+    global _DELEGATE
+    if _DELEGATE is None:
+        from Foundation import NSObject
+
+        class NVDAMacSpeechDelegate(NSObject):
+            def speechSynthesizer_didStartSpeechUtterance_(self, synth, utterance):
+                started = self.speech.callbacks.get(utterance, (None, None))[0]
+                if started:
+                    started()
+
+            def speechSynthesizer_didFinishSpeechUtterance_(self, synth, utterance):
+                done = self.speech.callbacks.pop(utterance, (None, None))[1]
+                if done:
+                    done()
+
+            def speechSynthesizer_didCancelSpeechUtterance_(self, synth, utterance):
+                self.speech.callbacks.pop(utterance, None)
+
+        _DELEGATE = NVDAMacSpeechDelegate
+    return _DELEGATE
+
+
+class LogSpeech(BaseSpeech):
     """Prints instead of speaking (--no-speech, and tests)."""
 
-    def __init__(self):
-        self.enabled = True
+    def __init__(self, symbol_level: str = "some", echo: bool = True):
+        super().__init__(symbol_level)
         self.spoken: list[str] = []
+        self.echo = echo
 
-    def speak(self, text: str, interrupt: bool = True) -> None:
-        if text and self.enabled:
-            self.spoken.append(text)
-            print(f"speak: {text}", flush=True)
+    def speak(self, text: str, interrupt: bool = True, done: Optional[Callable[[], None]] = None,
+              started: Optional[Callable[[], None]] = None, raw: bool = False) -> None:
+        if not text or not self.enabled:
+            return
+        spoken = text if raw else self.prepare(text)
+        if started:
+            started()
+        self.spoken.append(spoken)
+        if self.echo:
+            print(f"speak: {spoken}", flush=True)
+        if done:
+            done()
 
     def cancel(self) -> None:
         pass
-
-    def toggle(self) -> bool:
-        self.enabled = not self.enabled
-        return self.enabled

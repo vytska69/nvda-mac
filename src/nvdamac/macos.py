@@ -24,6 +24,9 @@ NOTIFICATIONS = (
     "AXMenuOpened",
     "AXMenuItemSelected",
     "AXSelectedChildrenChanged",
+    "AXSelectedTextChanged",
+    "AXLoadComplete",
+    "AXTitleChanged",
 )
 
 
@@ -90,6 +93,10 @@ class Apps(NSObject):
                 self.reader.focus_changed(focus if focus is not None else element)
             elif name == "AXValueChanged":
                 self.reader.value_changed(element)
+            elif name == "AXSelectedTextChanged":
+                self.reader.selection_changed(element)
+            elif name == "AXLoadComplete":
+                self.reader.page_loaded(element)
             elif name == "AXSelectedChildrenChanged":
                 selected = element.get("AXSelectedChildren") or []
                 if selected:
@@ -100,11 +107,15 @@ class Apps(NSObject):
 
 def run(reader, use_keyboard=True):
     """Starts watching apps (and the keyboard) and runs until the quit command."""
-    from .keyboard import KeyboardTap
+    from .keyboard import CONTROL, COMMAND, OPTION, SHIFT, KeyboardTap
 
     apps = Apps.alloc().initWithReader_(reader)
     reader.on_quit = lambda: AppHelper.callLater(0.8, AppHelper.stopEventLoop)
-    tap = KeyboardTap(reader.handle_gesture, reader.speech.cancel) if use_keyboard else None
+    masks = {"control": CONTROL, "option": OPTION, "command": COMMAND, "shift": SHIFT}
+    modifier = 0
+    for part in reader.conf["keyboard"]["nvdaModifier"].split("+"):
+        modifier |= masks.get(part.strip(), 0)
+    tap = KeyboardTap(reader.handle_key, reader.speech.cancel, modifier or CONTROL | OPTION) if use_keyboard else None
     apps.start()
     AppHelper.runConsoleEventLoop(installInterrupt=True)
     del tap

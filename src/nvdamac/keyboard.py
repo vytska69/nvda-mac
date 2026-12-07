@@ -48,14 +48,20 @@ def gesture_name(keycode: int, flags: int, nvda_modifier: int = NVDA_MODIFIER) -
 
 
 class KeyboardTap:
-    """Sees every key press before the focused app; swallows those a command takes."""
+    """Sees every key press before the focused app; swallows those a command takes.
 
-    def __init__(self, on_gesture: Callable[[str], bool], on_control: Callable[[], None]):
+    on_key(gesture, char) returns True when the screen reader used the key (the app never sees
+    it); char is the text the key types ("" for keys that type nothing).
+    """
+
+    def __init__(self, on_key: Callable[[str, str], bool], on_control: Callable[[], None],
+                 nvda_modifier: int = NVDA_MODIFIER):
         import Quartz as Q
 
         self.Q = Q
-        self.on_gesture = on_gesture
+        self.on_key = on_key
         self.on_control = on_control
+        self.nvda_modifier = nvda_modifier
         mask = Q.CGEventMaskBit(Q.kCGEventKeyDown) | Q.CGEventMaskBit(Q.kCGEventFlagsChanged)
         self.tap = Q.CGEventTapCreate(Q.kCGSessionEventTap, Q.kCGHeadInsertEventTap,
                                       Q.kCGEventTapOptionDefault, mask, self._callback, None)
@@ -77,10 +83,16 @@ class KeyboardTap:
             if keycode in CONTROL_KEYS and flags & CONTROL:
                 self.on_control()
             return event
-        gesture = gesture_name(keycode, flags)
+        gesture = gesture_name(keycode, flags, self.nvda_modifier) or ""
+        char = ""
         try:
-            if gesture and self.on_gesture(gesture):
+            _length, chars = Q.CGEventKeyboardGetUnicodeString(event, 4, None, None)
+            char = chars or ""
+        except Exception:
+            pass
+        try:
+            if self.on_key(gesture, char):
                 return None                              # handled: the app never sees it
         except Exception:
-            log.exception("gesture %s failed", gesture)
+            log.exception("key %s failed", gesture)
         return event

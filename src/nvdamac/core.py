@@ -1,8 +1,8 @@
-"""The screen reader itself: focus and the navigator object, and the commands bound to gestures.
+"""The screen reader: focus, the navigator object, browse and focus mode, and the commands.
 
-NVDA's eventHandler, api (focus/navigator) and globalCommands, reduced to what the first prototype
-needs. Platform glue (observers, the keyboard tap, the run loop) is in `macos.py`; this module only
-gets elements and gestures, so tests can drive it with fakes.
+NVDA's eventHandler, api, browseMode/treeInterceptorHandler, editableText and globalCommands, for
+macOS. Platform glue (observers, the keyboard tap, the run loop) is in macos.py; this module only
+gets elements, key presses and notifications, so tests drive it with fakes.
 """
 from __future__ import annotations
 
@@ -10,18 +10,29 @@ import logging
 import time
 from typing import Any, Callable, Optional
 
-from .presentation import Labels, name_text, object_speech
+from . import browsemode, symbols
+from .browsemode import Buffer, QUICK_NAV, is_focus_mode_element, web_area_of
+from .i18n import _, pgettext
+from .presentation import name_text, object_speech
+from .textreview import caret_speech
 
 log = logging.getLogger(__name__)
 
-# Gesture -> command name. Gestures are "nvda+<modifiers>+<key>", NVDA's own naming; the NVDA key is
-# Control+Option by default (see keyboard.py).
-DEFAULT_GESTURES = {
+# NVDA-key commands, named as NVDA names gestures; the NVDA key is Control+Option by default.
+GLOBAL_GESTURES = {
     "nvda+tab": "report_focus",
     "nvda+t": "report_title",
     "nvda+s": "toggle_speech",
     "nvda+q": "quit",
     "nvda+f12": "report_time",
+    "nvda+downArrow": "say_all",
+    "nvda+a": "say_all",
+    "nvda+upArrow": "report_current_line",
+    "nvda+l": "report_current_line",
+    "nvda+space": "toggle_browse_mode",
+    "nvda+f5": "refresh_buffer",
+    "nvda+p": "cycle_symbol_level",
+    "nvda+2": "toggle_typed_characters",
     "nvda+shift+o": "report_navigator",
     "nvda+shift+upArrow": "navigator_parent",
     "nvda+shift+downArrow": "navigator_first_child",
@@ -31,106 +42,376 @@ DEFAULT_GESTURES = {
     "nvda+enter": "activate_navigator",
 }
 
+# Browse mode keys, no NVDA key: arrows read the page as in NVDA on Windows.
+BROWSE_GESTURES = {
+    "downArrow": "next_line", "upArrow": "previous_line",
+    "rightArrow": "next_char", "leftArrow": "previous_char",
+    "option+rightArrow": "next_word", "option+leftArrow": "previous_word",
+    "control+rightArrow": "next_word", "control+leftArrow": "previous_word",
+    "command+upArrow": "top", "command+downArrow": "bottom",
+    "control+home": "top", "control+end": "bottom",
+    "home": "line_start", "end": "line_end",
+    "command+leftArrow": "line_start", "command+rightArrow": "line_end",
+    "pageDown": "page_down", "pageUp": "page_up",
+    "enter": "activate", "space": "activate",
+    "escape": "stop",
+}
+
+SYMBOL_LEVELS = ("none", "some", "most", "all")
+TEXT_ROLES = ("AXTextField", "AXTextArea", "AXComboBox", "AXSearchField")
+
+
+def _translate_all() -> None:
+    """Never called: lists messages for tools/import_nvda_locale.py."""
+    _("Browse mode"); _("Focus mode"); _("No focus"); _("No next"); _("No previous")
+    _("No objects inside"); _("NVDA started"); _("Exit NVDA"); pgettext("speechModes", "off")
+    pgettext("speechModes", "talk"); _("Speech mode {mode}"); _("Symbol level %s")
+    _("Speak typed characters {mode}"); _("on"); _("off"); _("Refreshed")
+    pgettext("symbolLevel", "none"); pgettext("symbolLevel", "some"); pgettext("symbolLevel", "most")
+    pgettext("symbolLevel", "all")
+
 
 class ScreenReader:
-    def __init__(self, speech: Any, labels: Labels, gestures: Optional[dict] = None,
-                 on_quit: Optional[Callable[[], None]] = None, system: Any = None):
+    def __init__(self, speech: Any, conf: Optional[dict] = None, system: Any = None,
+                 on_quit: Optional[Callable[[], None]] = None):
+        from . import config
         self.speech = speech
-        self.labels = labels
-        self.gestures = dict(DEFAULT_GESTURES if gestures is None else gestures)
+        self.conf = conf or config.load()
+        self.system = system            # the system-wide element
         self.on_quit = on_quit
-        self.system = system            # the system-wide element (title, focus queries)
         self.focus: Any = None
         self.navigator: Any = None
-        self._last_spoken_focus: Optional[str] = None
+        self.buffer: Optional[Buffer] = None
+        self.focus_mode = False          # in a web page: keys go to the page instead of browse mode
+        self.last_key: Optional[str] = None
+        self.selections: dict = {}       # text element -> (range, text) last seen
+        self.gestures = dict(GLOBAL_GESTURES)
+        self.browse_gestures = dict(BROWSE_GESTURES)
 
-    # Events ---------------------------------------------------------------------------------
+    # Helpers ------------------------------------------------------------------------------------
+    @property
+    def browse_mode(self) -> bool:
+        return self.buffer is not None and not self.focus_mode
+
+    def say(self, text: str, interrupt: bool = True) -> None:
+        self.speech.speak(text, interrupt)
+
+    def _make_buffer(self, web_area: Any) -> Buffer:
+        started = time.monotonic()
+        buffer = Buffer(web_area)
+        log.info("browse buffer: %d lines in %.2f s", len(buffer.lines), time.monotonic() - started)
+        return buffer
+
+    # Events -------------------------------------------------------------------------------------
     def focus_changed(self, element: Any) -> None:
         if element is None:
             return
         self.focus = self.navigator = element
-        text = object_speech(element, self.labels)
-        if text == self._last_spoken_focus and element.role in ("AXWindow", "AXApplication"):
-            return              # windows announce themselves twice (window, then its focus)
-        self._last_spoken_focus = text
-        self.speech.speak(text)
+        web = web_area_of(element)
+        if web is None:
+            self.buffer, self.focus_mode = None, False
+            self.say(object_speech(element))
+            self._remember_selection(element)
+            return
+        if self.buffer is None or not self.buffer.root == web:
+            self.buffer = self._make_buffer(web)
+            self.focus_mode = False
+            if element == web:
+                self._page_ready(web)
+                return
+        if element == web:
+            self.say(object_speech(element))
+            return
+        self.buffer.move_to(element)
+        if is_focus_mode_element(element) and self.conf["virtualBuffers"]["autoFocusFocusableElements"]:
+            if not self.focus_mode:
+                self.focus_mode = True
+                self.say(_("Focus mode"))
+                self.speech.speak(object_speech(element), interrupt=False)
+            else:
+                self.say(object_speech(element))
+        else:
+            if self.focus_mode and not is_focus_mode_element(element):
+                self.focus_mode = False
+            self.say(object_speech(element))
+        self._remember_selection(element)
+
+    def page_loaded(self, web_area: Any) -> None:
+        """A page finished loading (or changed a lot): rebuild browse mode and read it."""
+        current = web_area_of(self.focus) if self.focus is not None else None
+        if current is None or not current == web_area:
+            return          # focus is elsewhere (the address bar): browse mode starts when it enters
+        self.buffer = self._make_buffer(web_area)
+        self.focus_mode = False
+        self._page_ready(web_area)
+
+    def _page_ready(self, web_area: Any) -> None:
+        title = name_text(web_area)
+        self.say(title or object_speech(web_area))
+        if self.conf["virtualBuffers"]["autoSayAllOnPageLoad"] and self.buffer and self.buffer.lines:
+            self.buffer.caret = 0
+            self._say_all_buffer(interrupt_first=False)
 
     def value_changed(self, element: Any) -> None:
-        """Speak value changes of the focused object only (sliders, edits, progress)."""
-        if self.focus is not None and element == self.focus:
+        """Value changes of the focused object only (sliders, progress bars); text is caret-driven."""
+        if self.focus is not None and element == self.focus and element.role not in TEXT_ROLES:
             value = element.get("AXValueDescription") or element.get("AXValue")
-            if value is not None and element.role not in ("AXTextField", "AXTextArea"):
-                self.speech.speak(str(value))
+            if value is not None:
+                self.say(str(value))
+
+    def selection_changed(self, element: Any) -> None:
+        """The caret or selection moved in a text field: read it as NVDA would for the key."""
+        if self.focus is None or not element == self.focus or self.browse_mode:
+            return
+        new = element.get_range("AXSelectedTextRange")
+        text = element.get("AXValue")
+        if new is None or not isinstance(text, str):
+            return
+        old, old_text = self.selections.get(element, (None, None))
+        self.selections[element] = (new, text)
+        speech = caret_speech(text, old, new, self.last_key, old_text,
+                              line_of=lambda i: element.line_text(i) or "", char_name=symbols.character)
+        if speech:
+            self.speech.speak(speech, raw=True)
+
+    def _remember_selection(self, element: Any) -> None:
+        if element.role in TEXT_ROLES and hasattr(element, "get_range"):
+            rng, text = element.get_range("AXSelectedTextRange"), element.get("AXValue")
+            if rng is not None and isinstance(text, str):
+                self.selections = {element: (rng, text)}
 
     def app_activated(self, app: Any, name: str) -> None:
-        self.speech.speak(name)
+        self.say(name)
 
-    # Gestures -------------------------------------------------------------------------------
-    def handle_gesture(self, gesture: str) -> bool:
-        """Runs the command bound to the gesture; False if none is (the key goes to the app)."""
-        command = self.gestures.get(gesture)
-        if command is None:
+    # Keys -----------------------------------------------------------------------------------------
+    def handle_key(self, gesture: str, char: str = "") -> bool:
+        """A key press; True when the screen reader used it (the app does not get it)."""
+        self.last_key = gesture
+        if gesture == "control":
+            self.speech.cancel()
             return False
-        log.info("gesture %s -> %s", gesture, command)
-        getattr(self, "cmd_" + command)()
-        return True
+        command = self.gestures.get(gesture)
+        if command:
+            log.info("gesture %s -> %s", gesture, command)
+            getattr(self, "cmd_" + command)()
+            return True
+        if self.buffer is not None:
+            if self.browse_mode:
+                if self._browse_key(gesture):
+                    return True
+            elif gesture == "escape":
+                self.focus_mode = False
+                self.say(_("Browse mode"))
+                return True
+        self._echo(gesture, char)
+        return False
 
-    def cmd_report_focus(self) -> None:
+    def handle_gesture(self, gesture: str) -> bool:
+        return self.handle_key(gesture)
+
+    def _browse_key(self, gesture: str) -> bool:
+        command = self.browse_gestures.get(gesture)
+        if command:
+            self.speech.cancel()
+            getattr(self, "browse_" + command)()
+            return True
+        parts = gesture.split("+")
+        key, modifiers = parts[-1], parts[:-1]
+        if key in QUICK_NAV and modifiers in ([], ["shift"]):
+            self.speech.cancel()
+            self._speak_line_text(self.buffer.quick_nav(key, forward=not modifiers))
+            return True
+        if key == "tab" or "command" in modifiers or "control" in modifiers:
+            return False                      # Tab moves focus; shortcuts reach the app
+        return len(key) == 1                  # other characters do not type into the page
+
+    def _echo(self, gesture: str, char: str) -> None:
+        if not self.conf["keyboard"]["speakTypedCharacters"] or not char or not char.isprintable():
+            return
+        if any(m in gesture.split("+")[:-1] for m in ("command", "control", "nvda")):
+            return
+        self.speech.speak_character(char)
+
+    # Browse mode commands ---------------------------------------------------------------------
+    def _speak_line_text(self, text: str) -> None:
+        if text:
+            self.say(text)
+            self._sync_focus_navigator()
+
+    def _sync_focus_navigator(self) -> None:
+        line = self.buffer.current if self.buffer else None
+        if line is not None:
+            self.navigator = line.element
+
+    def browse_next_line(self): self._speak_line_text(self.buffer.next_line())
+    def browse_previous_line(self): self._speak_line_text(self.buffer.previous_line())
+    def browse_top(self): self._speak_line_text(self.buffer.top())
+    def browse_bottom(self): self._speak_line_text(self.buffer.bottom())
+
+    def browse_page_down(self):
+        for _i in range(10):
+            text = self.buffer.next_line()
+        self._speak_line_text(text)
+
+    def browse_page_up(self):
+        for _i in range(10):
+            text = self.buffer.previous_line()
+        self._speak_line_text(text)
+
+    def _speak_char_move(self, result: Optional[str], edge: str) -> None:
+        if result is None:
+            self.say(_(edge))
+            return
+        *containers, char = result.split("\x00")
+        for c in containers:
+            self.say(c, interrupt=False)
+        self.speech.speak_character(char if char != "\n" else "", interrupt=not containers)
+        if char in ("", "\n"):
+            self.say(_("blank"), interrupt=not containers)
+        self._sync_focus_navigator()
+
+    def browse_next_char(self): self._speak_char_move(self.buffer.next_char(), "Bottom")
+    def browse_previous_char(self): self._speak_char_move(self.buffer.previous_char(), "Top")
+
+    def browse_next_word(self):
+        word = self.buffer.next_word()
+        self.say(word if word is not None else _("Bottom"))
+
+    def browse_previous_word(self):
+        word = self.buffer.previous_word()
+        self.say(word if word is not None else _("Top"))
+
+    def browse_line_start(self):
+        self.buffer.caret = self.buffer.starts[self.buffer.index] if self.buffer.lines else 0
+        self.speech.speak_character(self.buffer.char() or " ")
+
+    def browse_line_end(self):
+        if self.buffer.lines:
+            i = self.buffer.index
+            self.buffer.caret = self.buffer.starts[i] + max(len(self.buffer.lines[i].text) - 1, 0)
+        self.speech.speak_character(self.buffer.char() or " ")
+
+    def browse_activate(self):
+        line = self.buffer.current
+        if line is None:
+            return
+        element = line.element
+        if is_focus_mode_element(element):
+            if hasattr(element, "focus"):
+                element.focus()
+            self.focus_mode = True
+            self.say(_("Focus mode"))
+            return
+        if not element.perform("AXPress") and hasattr(element, "focus"):
+            element.focus()
+
+    def browse_stop(self):
+        self.speech.cancel()
+
+    def _say_all_buffer(self, interrupt_first: bool = True) -> None:
+        lines = self.buffer.lines_from_caret()
+        if interrupt_first:
+            self.speech.cancel()
+        self.speech.speak_lines(lines, on_line=self.buffer.go_to_index)
+
+    # Global commands ----------------------------------------------------------------------------
+    def cmd_report_focus(self):
         focus = self.system.focused() if self.system is not None else self.focus
         if focus is not None:
             self.focus = focus
-        self.speech.speak(object_speech(self.focus, self.labels) if self.focus else self.labels("no focus"))
+        self.say(object_speech(self.focus) if self.focus is not None else _("No focus"))
 
-    def cmd_report_title(self) -> None:
+    def cmd_report_title(self):
         window = None
         if self.focus is not None:
             window = self.focus.get("AXWindow") or self.focus.get("AXTopLevelUIElement")
-        self.speech.speak(name_text(window) if window is not None else self.labels("no focus"))
+        self.say(name_text(window) if window is not None else _("No focus"))
 
-    def cmd_toggle_speech(self) -> None:
+    def cmd_toggle_speech(self):
         on = self.speech.toggle()
         if on:
-            self.speech.speak(self.labels("speech on"))
+            self.say(_("Speech mode {mode}").format(mode=pgettext("speechModes", "talk")))
 
-    def cmd_quit(self) -> None:
-        self.speech.speak(self.labels("NVDA for Mac exiting"))
+    def cmd_quit(self):
+        self.say(_("Exit NVDA"))
         if self.on_quit:
             self.on_quit()
 
-    def cmd_report_time(self) -> None:
-        self.speech.speak(time.strftime("%H:%M"))
+    def cmd_report_time(self):
+        self.say(time.strftime("%H:%M"))
 
-    def cmd_report_navigator(self) -> None:
+    def cmd_say_all(self):
+        if self.browse_mode:
+            self._say_all_buffer()
+        elif self.focus is not None:
+            value = self.focus.get("AXValue")
+            self.say(value if isinstance(value, str) and value else object_speech(self.focus))
+
+    def cmd_report_current_line(self):
+        if self.browse_mode:
+            self.say(self.buffer.line())
+        elif self.focus is not None and self.focus.role in TEXT_ROLES:
+            rng = self.focus.get_range("AXSelectedTextRange")
+            value = self.focus.get("AXValue") or ""
+            line = (self.focus.line_text(rng[0]) if rng else None) or (value.split("\n")[0] if value else "")
+            self.say(line or _("blank"))
+        elif self.focus is not None:
+            self.say(object_speech(self.focus))
+
+    def cmd_toggle_browse_mode(self):
+        if self.buffer is None:
+            return
+        self.focus_mode = not self.focus_mode
+        self.say(_("Focus mode") if self.focus_mode else _("Browse mode"))
+
+    def cmd_refresh_buffer(self):
+        if self.buffer is not None:
+            caret = self.buffer.caret
+            self.buffer = self._make_buffer(self.buffer.root)
+            self.buffer.caret = min(caret, max(len(self.buffer.text) - 1, 0))
+            self.say(_("Refreshed"))
+
+    def cmd_cycle_symbol_level(self):
+        level = self.speech.symbol_level
+        level = SYMBOL_LEVELS[(SYMBOL_LEVELS.index(level) + 1) % len(SYMBOL_LEVELS)] if level in SYMBOL_LEVELS else "some"
+        self.speech.symbol_level = self.conf["speech"]["symbolLevel"] = level
+        self.say(_("Symbol level %s") % pgettext("symbolLevel", level))
+
+    def cmd_toggle_typed_characters(self):
+        on = not self.conf["keyboard"]["speakTypedCharacters"]
+        self.conf["keyboard"]["speakTypedCharacters"] = on
+        self.say(_("Speak typed characters {mode}").format(mode=_("on") if on else _("off")))
+
+    def cmd_report_navigator(self):
         self._speak_navigator()
 
-    def cmd_navigator_parent(self) -> None:
-        self._move(self.navigator.get("AXParent") if self.navigator else None, "no parent")
+    def cmd_navigator_parent(self):
+        self._move(self.navigator.get("AXParent") if self.navigator is not None else None, "No next")
 
-    def cmd_navigator_first_child(self) -> None:
-        children = (self.navigator.get("AXChildren") or []) if self.navigator else []
-        self._move(children[0] if children else None, "no children")
+    def cmd_navigator_first_child(self):
+        children = (self.navigator.get("AXChildren") or []) if self.navigator is not None else []
+        self._move(children[0] if children else None, "No objects inside")
 
-    def cmd_navigator_next(self) -> None:
-        self._move(self._sibling(+1), "no next")
+    def cmd_navigator_next(self):
+        self._move(self._sibling(+1), "No next")
 
-    def cmd_navigator_previous(self) -> None:
-        self._move(self._sibling(-1), "no previous")
+    def cmd_navigator_previous(self):
+        self._move(self._sibling(-1), "No previous")
 
-    def cmd_navigator_to_focus(self) -> None:
+    def cmd_navigator_to_focus(self):
         self.navigator = self.focus
         self._speak_navigator()
 
-    def cmd_activate_navigator(self) -> None:
+    def cmd_activate_navigator(self):
         if self.navigator is not None:
             self.navigator.perform("AXPress")
 
-    # Helpers --------------------------------------------------------------------------------
-    def _speak_navigator(self) -> None:
-        self.speech.speak(object_speech(self.navigator, self.labels) if self.navigator else self.labels("no focus"))
+    def _speak_navigator(self):
+        self.say(object_speech(self.navigator) if self.navigator is not None else _("No focus"))
 
-    def _move(self, target: Any, missing: str) -> None:
+    def _move(self, target: Any, missing: str):
         if target is None:
-            self.speech.speak(self.labels(missing))
+            self.say(_(missing))
             return
         self.navigator = target
         self._speak_navigator()

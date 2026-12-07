@@ -1,70 +1,138 @@
 # NVDA for Mac
 
-Ekrano skaitytuvas macOS'ui, NVDA principu: fokusas, navigatoriaus objektas, NVDA klavišo komandos,
-o vėliau naršyklės režimas, brailis ir add-on'ai. Veikia per viešą macOS Accessibility API
-(`AXUIElement`, `AXObserver`), kalba sistemos balsais.
+A port of [NVDA](https://github.com/nvaccess/nvda) to macOS: a screen reader that works like NVDA on
+Windows. Web pages are read in browse mode with the arrow keys and NVDA's quick navigation keys,
+edit fields read by character, word and line as the caret moves, and everything is spoken with
+NVDA's own words in every language NVDA is translated into. It runs on the public macOS
+Accessibility API (`AXUIElement`, `AXObserver`) and speaks with the system voices.
 
-Būsena: **ankstyvas prototipas (0.1)**. Seka fokusą visose programose, pasako objekto vardą, rolę,
-reikšmę ir būsenas (lietuviškai arba angliškai), leidžia naršyti objektais.
+Status: **early (0.2)**. It runs and is tested off a Mac with fake elements and on macOS CI, but has
+not yet been used with real apps; expect bugs, and please report them.
 
-## Paleidimas
+## Install and run
 
-Reikia macOS 13+ ir Python 3.10+.
+macOS 13 or later and Python 3.10 or later.
 
 ```sh
 git clone https://github.com/vytska69/nvda-mac && cd nvda-mac
 python3 -m pip install -e .
-nvdamac --voice lt-LT        # arba: python3 -m nvdamac
+nvdamac                       # or: python3 -m nvdamac
 ```
 
-Pirmą kartą macOS paprašys leidimų. System Settings > Privacy & Security:
+The first time, macOS asks for permissions. In System Settings > Privacy & Security, allow the app
+you start it from (Terminal, iTerm, ...) under **Accessibility** and **Input Monitoring**, then start
+it again. Turn VoiceOver off first (Command+F5): the NVDA key is the same as VoiceOver's.
 
-- **Accessibility**: programai, iš kurios paleidi (Terminal, iTerm ir pan.);
-- **Input Monitoring**: tai pačiai programai (klaviatūros komandoms).
+Options (saved in `~/Library/Application Support/nvda-mac/nvda.json`):
 
-Prieš paleidžiant išjunk VoiceOver (Cmd+F5), nes NVDA klavišas toks pat.
-
-Parinktys: `--language lt|en` (rolių ir būsenų kalba), `--voice lt-LT` (sistemos balsas),
-`--rate 0.5`, `--no-speech` (rašo į terminalą vietoj kalbos), `-v` (žurnalas).
-
-## Komandos
-
-NVDA klavišas: **Control+Option**.
-
-| Komanda | Ką daro |
+| Option | |
 |---|---|
-| NVDA+Tab | Pasako fokusą |
-| NVDA+T | Pasako lango pavadinimą |
-| NVDA+S | Įjungia ar išjungia kalbą |
-| NVDA+F12 | Pasako laiką |
-| NVDA+Shift+O | Pasako navigatoriaus objektą |
-| NVDA+Shift+rodyklė aukštyn / žemyn | Navigatorius į tėvinį objektą / pirmą vaiką |
-| NVDA+Shift+rodyklė kairėn / dešinėn | Navigatorius į ankstesnį / kitą objektą |
-| NVDA+Backspace | Navigatorius į fokusą |
-| NVDA+Enter | Aktyvuoja navigatoriaus objektą |
-| Control | Nutildo kalbą |
-| NVDA+Q | Išeina |
+| `--language lt` | NVDA's language: any of `nvdamac --list-languages`; `auto` follows macOS |
+| `--voice lt-LT` | a system voice, by language or by identifier from `nvdamac --list-voices` |
+| `--rate 0.5` | speech rate, 0.0 to 1.0 |
+| `--symbol-level some` | punctuation: none, some, most, all |
+| `--no-speech` | print what would be spoken instead of speaking |
+| `-v` | log to the terminal |
 
-## Kaip tai susiję su NVDA
+## Keys
 
-NVDA yra Python'as, bet jo apačia remiasi Windows (IAccessible2, UIA, MSAA, Win32 hook'ai,
-`nvdaHelper`). Čia ta apačia rašoma iš naujo macOS'ui, o NVDA dalys, kurios nuo Windows
-nepriklauso, bus perkeliamos dalimis.
+The NVDA key is **Control+Option**. Browse mode needs no NVDA key: it is the arrows, as on Windows.
 
-| NVDA | Čia |
+### Browse mode (web pages in Safari, Chrome, Edge, Firefox, Electron apps)
+
+| Key | |
+|---|---|
+| Down / Up arrow | next / previous line |
+| Right / Left arrow | next / previous character |
+| Option+Right / Left (or Control+) | next / previous word |
+| Command+Up / Down | top / bottom of the page |
+| Home / End, Command+Left / Right | start / end of the line |
+| Page Down / Up | 10 lines down / up |
+| Enter, Space | activate (links, buttons); on an edit field, focus mode |
+| H, Shift+H | next / previous heading; **1**-**6** headings at that level |
+| K, U, V | link, unvisited link, visited link |
+| F, B, E | form field, button, edit field |
+| C, X, R | combo box, check box, radio button |
+| T, L, I | table, list, list item |
+| G, D, Q, S, M, O | graphic, landmark, block quote, separator, frame, embedded object |
+| Tab | moves focus as usual; landing on an edit field switches to focus mode |
+| Escape | back to browse mode from focus mode |
+| NVDA+Space | browse / focus mode |
+| NVDA+F5 | re-read the page |
+
+Shift with any quick navigation key goes backwards. A page that finishes loading is read from the
+top (say all), as NVDA does.
+
+### Everywhere
+
+| Key | |
+|---|---|
+| Control | stop speech |
+| NVDA+Down arrow, NVDA+A | say all |
+| NVDA+Up arrow, NVDA+L | current line |
+| NVDA+Tab | current focus |
+| NVDA+T | window title |
+| NVDA+F12 | time |
+| NVDA+S | speech on / off |
+| NVDA+P | punctuation level |
+| NVDA+2 | speak typed characters on / off |
+| NVDA+Shift+Up / Down | navigator object: parent / first child |
+| NVDA+Shift+Left / Right | navigator object: previous / next |
+| NVDA+Shift+O | report the navigator object |
+| NVDA+Backspace | navigator to focus |
+| NVDA+Enter | activate the navigator object |
+| NVDA+Q | quit |
+
+In edit fields the arrows read as the caret moves: characters, words with Option, lines with
+Up/Down; selections are spoken, and typed characters are echoed.
+
+## How it maps onto NVDA
+
+NVDA is Python, but its bottom layer is Windows (IAccessible2, UIA, MSAA, Win32 hooks,
+`nvdaHelper`). Here that layer is written for macOS; NVDA's messages, translations and symbol
+dictionaries are used unchanged.
+
+| NVDA | NVDA for Mac |
 |---|---|
 | `IAccessibleHandler`, UIA | `ax.py` (`AXUIElement`) |
 | `winEventHooks`, `eventHandler` | `macos.py` (`AXObserver`, NSWorkspace) |
-| `speech.getObjectSpeech` | `presentation.py` |
-| `api` (fokusas, navigatorius), `globalCommands` | `core.py` |
+| `speech.getObjectSpeech`, `controlTypes` | `presentation.py` |
+| `browseMode`, `virtualBuffers` | `browsemode.py` (the page's AX tree as lines) |
+| `editableText` | `textreview.py` |
+| `characterProcessing`, `symbols.dic` | `symbols.py` |
+| `languageHandler`, `locale/*/nvda.po` | `i18n.py`, `locale/*/messages.json` |
+| `api`, `globalCommands` | `core.py` |
 | `keyboardHandler` | `keyboard.py` (`CGEventTap`) |
-| `synthDrivers` | `speech.py` (AVSpeechSynthesizer; eSpeak NG vėliau) |
+| `synthDrivers` | `speech.py` (AVSpeechSynthesizer) |
+| `config` | `config.py` |
 
-Programos, kurios savo elementų nerodo ne-VoiceOver klientams, įjungiamos atributais:
-Chromium pagrindu sukurtoms `AXEnhancedUserInterface`, Electron programoms `AXManualAccessibility`.
+Apps that hide their accessibility tree from assistive apps other than VoiceOver are asked for it
+the documented ways: `AXEnhancedUserInterface` for Chromium-based apps and `AXManualAccessibility`
+for Electron apps.
 
-Planas: [docs/plan.md](docs/plan.md).
+### Translations
 
-## Licencija
+`tools/import_nvda_locale.py` scans the source for the messages it speaks and copies their
+translations, plus `symbols.dic` and `characterDescriptions.dic`, from an NVDA checkout:
 
-GPL-2.0-or-later, kaip ir NVDA.
+```sh
+git clone --depth 1 https://github.com/nvaccess/nvda ../nvda
+python3 tools/import_nvda_locale.py ../nvda
+```
+
+Any new spoken message should be NVDA's own English message, so NVDA's translations apply to it.
+
+## Development
+
+```sh
+python3 -m pip install -e '.[test]'
+python3 -m pytest
+```
+
+The tests run on any OS (fake elements stand in for the Accessibility API). Plans and known gaps:
+[docs/plan.md](docs/plan.md).
+
+## Licence
+
+GPL-2.0-or-later, as NVDA. The translations and dictionaries in `src/nvdamac/locale` come from NVDA
+(copyright NV Access Limited and the NVDA translators).

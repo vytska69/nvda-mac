@@ -93,6 +93,39 @@ class Element:
         """The focused element below this one (on the system-wide element: anywhere)."""
         return self.get("AXFocusedUIElement")
 
+    def get_range(self, attribute: str = "AXSelectedTextRange") -> Optional[tuple[int, int]]:
+        """A CFRange attribute (the selection in a text field) as (location, length)."""
+        value = self.get(attribute)
+        if value is None:
+            return None
+        try:
+            ok, rng = AS.AXValueGetValue(value, AS.kAXValueCFRangeType, None)
+        except Exception:
+            return None
+        if not ok or rng is None:
+            return None
+        if hasattr(rng, "location"):
+            return int(rng.location), int(rng.length)
+        return int(rng[0]), int(rng[1])
+
+    def parameterized(self, attribute: str, parameter: Any) -> Any:
+        err, value = AS.AXUIElementCopyParameterizedAttributeValue(self.ref, attribute, parameter, None)
+        return _wrap(value) if err == 0 else None
+
+    def line_text(self, index: int) -> Optional[str]:
+        """The visual line (with soft wraps) of a text element that holds the character index."""
+        line = self.parameterized("AXLineForIndex", index)
+        if not isinstance(line, int):
+            return None
+        rng = self.parameterized("AXRangeForLine", line)
+        if rng is None:
+            return None
+        text = self.parameterized("AXStringForRange", rng)
+        return text if isinstance(text, str) else None
+
+    def focus(self) -> bool:
+        return self.set("AXFocused", True)
+
     def enable_full_tree(self) -> None:
         """Ask an application element to expose everything, as it would for VoiceOver."""
         for attribute in ENABLE_TREE_ATTRIBUTES:

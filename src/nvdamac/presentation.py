@@ -1,137 +1,148 @@
-"""What gets spoken for an element: NVDA's speech.getObjectSpeech, for macOS roles and states.
+"""What gets spoken for an element: NVDA's speech.getObjectSpeech for macOS roles and states.
 
-Works on anything with a `get(attribute, default)` method and `role`/`subrole` properties, so it
-can be tested with fake elements.
+macOS roles are mapped onto NVDA's roles, and every word is NVDA's own message (translated through
+NVDA's translations, see i18n.py). Works on anything with a `get(attribute, default)` method and
+`role`/`subrole` properties, so tests use fake elements.
 """
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import Any, Iterable, Optional
 
-# AX role (or "role:subrole") -> label key. Roles not listed are spoken by their AXRoleDescription,
-# which macOS localises itself.
-ROLE_KEYS = {
+from .i18n import _, ngettext, pgettext
+
+# AX role, or "role:subrole" -> NVDA role label (NVDA's English message). None: say nothing for the
+# role (layout containers, plain text). Roles not listed fall back to macOS's AXRoleDescription.
+ROLE_LABELS = {
+    "AXApplication": "application",
+    "AXWindow": "window",
+    "AXWindow:AXDialog": "dialog",
+    "AXWindow:AXSystemDialog": "dialog",
+    "AXWindow:AXFloatingWindow": "window",
+    "AXSheet": "dialog",
+    "AXDrawer": "pane",
     "AXButton": "button",
+    "AXButton:AXToggle": "toggle button",
+    "AXButton:AXSwitch": "switch",
     "AXCheckBox": "check box",
+    "AXCheckBox:AXToggle": "toggle button",
+    "AXCheckBox:AXSwitch": "switch",
     "AXRadioButton": "radio button",
+    "AXRadioGroup": "grouping",
     "AXTextField": "edit",
     "AXTextField:AXSecureTextField": "password edit",
-    "AXTextArea": "edit multi line",
-    "AXSearchField": "search edit",
+    "AXTextField:AXSearchField": "edit",
+    "AXTextArea": "edit",
     "AXComboBox": "combo box",
-    "AXPopUpButton": "pop up button",
+    "AXPopUpButton": "combo box",
     "AXMenuButton": "menu button",
-    "AXMenu": "menu",
     "AXMenuBar": "menu bar",
     "AXMenuBarItem": "menu item",
+    "AXMenu": "menu",
     "AXMenuItem": "menu item",
     "AXLink": "link",
-    "AXStaticText": "",
+    "AXStaticText": None,
     "AXImage": "graphic",
     "AXList": "list",
+    "AXList:AXContentList": "list",
+    "AXList:AXDefinitionList": "list",
     "AXTable": "table",
+    "AXGrid": "table",
     "AXOutline": "tree view",
+    "AXBrowser": "tree view",
     "AXRow": "row",
+    "AXRow:AXOutlineRow": "tree view item",
+    "AXColumn": "column",
     "AXCell": "cell",
     "AXTabGroup": "tab control",
-    "AXRadioButton:AXTabButton": "tab",
     "AXSlider": "slider",
     "AXIncrementor": "spin button",
     "AXProgressIndicator": "progress bar",
-    "AXWindow": "window",
-    "AXWindow:AXDialog": "dialog",
-    "AXSheet": "dialog",
+    "AXBusyIndicator": "progress bar",
+    "AXLevelIndicator": "progress bar",
+    "AXScrollBar": "scroll bar",
     "AXToolbar": "tool bar",
-    "AXGroup": "",
-    "AXScrollArea": "",
-    "AXSplitGroup": "",
-    "AXWebArea": "document",
+    "AXSplitter": "separator",
     "AXHeading": "heading",
-    "AXApplication": "application",
+    "AXWebArea": "document",
+    "AXDisclosureTriangle": "button",
+    "AXDateField": "date edit",
+    "AXColorWell": "button",
+    "AXHelpTag": "tool tip",
+    "AXGroup": None,
+    "AXGroup:AXApplicationGroup": "grouping",
+    "AXGroup:AXDocumentArticle": "article",
+    "AXGroup:AXApplicationStatus": "status bar",
+    "AXGroup:AXDocumentNote": "note",
+    "AXGroup:AXFigure": "figure",
+    "AXGroup:AXTabPanel": "property page",
+    "AXScrollArea": None,
+    "AXSplitGroup": None,
+    "AXLayoutArea": None,
+    "AXLayoutItem": None,
+    "AXUnknown": None,
+}
+# Context "controlType" in NVDA's catalog.
+CONTEXT_ROLE_LABELS = {"AXRadioButton:AXTabButton": ("controlType", "tab")}
+
+LANDMARKS = {
+    "AXLandmarkBanner": "banner",
+    "AXLandmarkComplementary": "complementary",
+    "AXLandmarkContentInfo": "content info",
+    "AXLandmarkMain": "main",
+    "AXLandmarkNavigation": "navigation",
+    "AXLandmarkSearch": "search",
+    "AXLandmarkForm": "form",
 }
 
-TRANSLATIONS = {
-    "lt": {
-        "button": "mygtukas",
-        "check box": "žymimasis langelis",
-        "radio button": "akutė",
-        "edit": "redaguojamas laukas",
-        "password edit": "slaptažodžio laukas",
-        "edit multi line": "daugiaeilis laukas",
-        "search edit": "paieškos laukas",
-        "combo box": "išskleidžiamasis sąrašas",
-        "pop up button": "iškylantysis mygtukas",
-        "menu button": "meniu mygtukas",
-        "menu": "meniu",
-        "menu bar": "meniu juosta",
-        "menu item": "meniu punktas",
-        "link": "nuoroda",
-        "graphic": "paveikslėlis",
-        "list": "sąrašas",
-        "table": "lentelė",
-        "tree view": "medis",
-        "row": "eilutė",
-        "cell": "langelis",
-        "tab control": "kortelių valdiklis",
-        "tab": "kortelė",
-        "slider": "slankiklis",
-        "spin button": "skaitiklis",
-        "progress bar": "eigos juosta",
-        "window": "langas",
-        "dialog": "dialogas",
-        "tool bar": "įrankių juosta",
-        "document": "dokumentas",
-        "heading": "antraštė",
-        "application": "programa",
-        "checked": "pažymėta",
-        "not checked": "nepažymėta",
-        "half checked": "iš dalies pažymėta",
-        "selected": "pasirinkta",
-        "unavailable": "neprieinama",
-        "expanded": "išskleista",
-        "collapsed": "suskleista",
-        "level {}": "{} lygis",
-        "blank": "tuščia",
-        "visited": "aplankyta",
-        "{} of {}": "{} iš {}",
-        "speech off": "kalba išjungta",
-        "speech on": "kalba įjungta",
-        "NVDA for Mac started": "NVDA Mac'ui paleistas",
-        "NVDA for Mac exiting": "NVDA Mac'ui baigia darbą",
-        "no focus": "nėra fokuso",
-        "no parent": "nėra tėvinio objekto",
-        "no children": "nėra vaikų",
-        "no next": "nėra kito",
-        "no previous": "nėra ankstesnio",
-    },
-}
+EDITABLE_ROLES = ("AXTextField", "AXTextArea", "AXComboBox")
+NO_VALUE_ROLES = ("AXCheckBox", "AXRadioButton", "AXStaticText", "AXButton", "AXMenuItem", "AXLink",
+                  "AXMenuBarItem", "AXHeading", "AXImage", "AXWindow", "AXPopUpButton")
 
 
-class Labels:
-    """Spoken words in the configured language; English keys are the fallback."""
+def _translate_all() -> None:
+    """Never called: lists the messages above for tools/import_nvda_locale.py."""
+    _("application"); _("window"); _("dialog"); _("pane"); _("button"); _("toggle button")
+    _("switch"); _("check box"); _("radio button"); _("grouping"); _("edit"); _("password edit")
+    _("combo box"); _("menu button"); _("menu bar"); _("menu item"); _("menu"); _("link")
+    _("graphic"); _("list"); _("table"); _("tree view"); _("row"); _("tree view item"); _("column")
+    _("cell"); _("tab control"); _("slider"); _("spin button"); _("progress bar"); _("scroll bar")
+    _("tool bar"); _("separator"); _("heading"); _("document"); _("date edit"); _("tool tip")
+    _("article"); _("status bar"); _("note"); _("figure"); _("property page"); _("landmark")
+    _("list item"); _("text"); _("frame"); _("block quote"); _("form")
+    pgettext("aria", "banner"); pgettext("aria", "complementary"); pgettext("aria", "content info")
+    pgettext("aria", "main"); pgettext("aria", "navigation"); pgettext("aria", "search")
+    pgettext("aria", "form")
 
-    def __init__(self, language: str = "en"):
-        self.table = TRANSLATIONS.get(language.split("-")[0], {})
 
-    def __call__(self, key: str, *args: Any) -> str:
-        text = self.table.get(key, key)
-        return text.format(*args) if args else text
-
-
-def role_text(element: Any, labels: Labels) -> str:
+def role_text(element: Any) -> str:
     role, subrole = element.role, element.subrole
-    key = ROLE_KEYS.get(f"{role}:{subrole}", ROLE_KEYS.get(role))
-    if key is None:
-        return element.get("AXRoleDescription", "") or ""
-    if key == "heading":
-        level = element.get("AXDisclosureLevel") or _heading_level(element)
+    landmark = LANDMARKS.get(subrole)
+    if landmark:
+        return f"{pgettext('aria', landmark)} {_('landmark')}"
+    key = f"{role}:{subrole}"
+    if key in CONTEXT_ROLE_LABELS:
+        return pgettext(*CONTEXT_ROLE_LABELS[key])
+    if key in ROLE_LABELS:
+        label = ROLE_LABELS[key]
+    elif role in ROLE_LABELS:
+        label = ROLE_LABELS[role]
+    else:
+        return str(element.get("AXRoleDescription", "") or "")
+    if label is None:
+        return ""
+    text = _(label)
+    if label == "heading":
+        level = heading_level(element)
         if level:
-            return f"{labels('heading')} {labels('level {}', level)}"
-    return labels(key)
+            text = f"{text} {_('level %s') % level}"
+    return text
 
 
-def _heading_level(element: Any) -> int:
+def heading_level(element: Any) -> int:
     value = element.get("AXValue")
-    return value if isinstance(value, int) and 0 < value < 7 else 0
+    if isinstance(value, (int, float)) and 0 < int(value) < 7:
+        return int(value)
+    return 0
 
 
 def name_text(element: Any) -> str:
@@ -146,70 +157,147 @@ def name_text(element: Any) -> str:
             return text.strip()
     if element.role == "AXStaticText":
         return str(element.get("AXValue", "") or "").strip()
+    if element.role in ("AXLink", "AXHeading", "AXButton", "AXCell", "AXMenuItem"):
+        return descendant_text(element)
     return ""
 
 
-def value_text(element: Any, labels: Labels) -> str:
+def descendant_text(element: Any, limit: int = 400) -> str:
+    """Text of the static text below an element (a link's or heading's words)."""
+    parts: list[str] = []
+
+    def walk(node: Any, depth: int) -> None:
+        if depth > 8 or sum(len(p) for p in parts) > limit:
+            return
+        for child in node.get("AXChildren") or []:
+            if child.role == "AXStaticText":
+                value = child.get("AXValue")
+                if isinstance(value, str) and value.strip():
+                    parts.append(value.strip())
+            elif child.role == "AXImage":
+                desc = child.get("AXDescription")
+                if isinstance(desc, str) and desc.strip():
+                    parts.append(desc.strip())
+            else:
+                walk(child, depth + 1)
+
+    walk(element, 0)
+    return " ".join(parts)
+
+
+def value_text(element: Any) -> str:
     role = element.role
-    if role in ("AXCheckBox", "AXRadioButton", "AXStaticText", "AXButton", "AXMenuItem", "AXLink"):
-        return ""
-    if element.subrole == "AXSecureTextField":
+    if role in NO_VALUE_ROLES or element.subrole == "AXSecureTextField":
         return ""
     value = element.get("AXValueDescription") or element.get("AXValue")
-    if value is None:
+    if role == "AXPopUpButton":
+        value = element.get("AXValue") or element.get("AXTitle")
+    if value is None or isinstance(value, (list, tuple)) or hasattr(value, "role"):
         return ""
     if isinstance(value, float) and value.is_integer():
         value = int(value)
     text = str(value).strip()
-    if not text and role in ("AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"):
-        return labels("blank")
+    if not text and role in EDITABLE_ROLES:
+        return _("blank")
     return text
 
 
-def state_texts(element: Any, labels: Labels) -> list[str]:
+def state_texts(element: Any) -> list[str]:
     states = []
-    role = element.role
-    if role == "AXCheckBox" or (role == "AXMenuItem" and element.get("AXMenuItemMarkChar")):
-        value = element.get("AXValue", 0) if role == "AXCheckBox" else 1
-        states.append({0: labels("not checked"), 2: labels("half checked")}.get(value, labels("checked")))
-    elif role == "AXRadioButton":
-        states.append(labels("checked") if element.get("AXValue") == 1 else labels("not checked"))
-    if element.get("AXSelected") is True and role in ("AXRow", "AXCell", "AXRadioButton"):
-        states.append(labels("selected"))
+    role, subrole = element.role, element.subrole
+    if role == "AXCheckBox":
+        value = element.get("AXValue", 0)
+        if subrole in ("AXToggle", "AXSwitch"):
+            states.append(_("pressed") if value else _("not pressed"))
+        else:
+            states.append({0: _("not checked"), 2: _("half checked")}.get(value, _("checked")))
+    elif role == "AXRadioButton" and subrole != "AXTabButton":
+        states.append(_("checked") if element.get("AXValue") == 1 else _("not checked"))
+    elif role == "AXMenuItem" and element.get("AXMenuItemMarkChar"):
+        states.append(_("checked"))
+    if element.get("AXSelected") is True and role in ("AXRow", "AXCell", "AXRadioButton", "AXTab", "AXMenuItem"):
+        states.append(_("selected"))
     expanded = element.get("AXExpanded")
-    if expanded is not None and role in ("AXRow", "AXComboBox", "AXPopUpButton", "AXDisclosureTriangle"):
-        states.append(labels("expanded") if expanded else labels("collapsed"))
+    if expanded is not None and role in ("AXRow", "AXComboBox", "AXPopUpButton", "AXDisclosureTriangle", "AXButton", "AXLink"):
+        states.append(_("expanded") if expanded else _("collapsed"))
+    if element.get("AXRequired") is True:
+        states.append(_("required"))
+    if element.get("AXInvalid") not in (None, False, "false"):
+        states.append(_("invalid entry"))
+    if role in EDITABLE_ROLES and element.get("AXEditable") is False:
+        states.append(_("read only"))
+    if role == "AXTextArea":
+        states.append(_("multi line"))
     if element.get("AXEnabled") is False:
-        states.append(labels("unavailable"))
+        states.append(_("unavailable"))
     if role == "AXLink" and element.get("AXVisited") is True:
-        states.append(labels("visited"))
+        states.append(_("visited"))
+    if element.get("AXHasPopup") is True and role in ("AXButton", "AXMenuItem", "AXMenuButton"):
+        states.append(_("subMenu"))
     return states
 
 
-def position_text(element: Any, labels: Labels) -> str:
-    """"3 of 10" for rows and list items, when the parent's children say so."""
-    if element.role not in ("AXRow", "AXRadioButton", "AXMenuItem"):
+def position_text(element: Any) -> str:
+    """"3 of 10" for rows, list items and menu items."""
+    if element.role not in ("AXRow", "AXRadioButton", "AXMenuItem", "AXCell"):
         return ""
     index = element.get("AXIndex")
     parent = element.get("AXParent")
-    if not isinstance(index, int) or parent is None:
+    if parent is None:
         return ""
     siblings = parent.get("AXRows") or parent.get("AXChildren") or []
-    return labels("{} of {}", index + 1, len(siblings)) if siblings else ""
+    if not isinstance(index, int):
+        index = next((i for i, s in enumerate(siblings) if s == element), None)
+        if index is None:
+            return ""
+    if element.role == "AXMenuItem":
+        siblings = [s for s in siblings if s.role == "AXMenuItem"]
+    return _("{number} of {total}").format(number=index + 1, total=len(siblings)) if siblings else ""
 
 
-def object_speech(element: Any, labels: Labels) -> str:
-    """Name, role, value, states, position: what NVDA says when focus lands on an object."""
-    parts: Iterable[str] = (
-        name_text(element),
-        role_text(element, labels),
-        value_text(element, labels),
-        *state_texts(element, labels),
-        position_text(element, labels),
-    )
+def description_text(element: Any) -> str:
+    help_text = element.get("AXHelp")
+    return help_text.strip() if isinstance(help_text, str) and help_text.strip() else ""
+
+
+def join(parts: Iterable[Optional[str]]) -> str:
     seen, out = set(), []
     for part in parts:
         if part and part not in seen:
             seen.add(part)
             out.append(part)
-    return ", ".join(out)
+    return " ".join(out)
+
+
+def object_speech(element: Any, with_description: bool = True) -> str:
+    """Name, role, value, states, description, position: what NVDA says when focus lands somewhere."""
+    return join((
+        name_text(element),
+        role_text(element),
+        value_text(element),
+        *state_texts(element),
+        description_text(element) if with_description else "",
+        position_text(element),
+    ))
+
+
+def container_entry_text(element: Any) -> str:
+    """What NVDA says when the browse cursor enters a container: "list with 3 items", "table"."""
+    role = role_text(element)
+    if element.role == "AXList":
+        count = len(element.get("AXChildren") or [])
+        return join((name_text(element), role, ngettext("with %s item", "with %s items", count) % count))
+    if element.role in ("AXTable", "AXGrid"):
+        rows = len(element.get("AXRows") or [])
+        cols = len(element.get("AXColumns") or [])
+        size = ""
+        if rows and cols:
+            size = _("with {rowCountTranslation} and {colCountTranslation}").format(
+                rowCountTranslation=ngettext("{rowCount} row", "{rowCount} rows", rows).format(rowCount=rows),
+                colCountTranslation=ngettext("{columnCount} column", "{columnCount} columns", cols).format(columnCount=cols))
+        return join((name_text(element), role, size))
+    return join((name_text(element), role))
+
+
+def container_exit_text(element: Any) -> str:
+    return _("out of %s") % role_text(element)
