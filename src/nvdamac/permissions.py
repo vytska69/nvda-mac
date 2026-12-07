@@ -176,6 +176,17 @@ def start_voiceover() -> None:
     subprocess.run(["open", "/System/Library/CoreServices/VoiceOver.app"], capture_output=True)
 
 
+def voiceover_say(text: str) -> bool:
+    """Has VoiceOver say something (needs "Allow VoiceOver to be controlled with AppleScript" in
+    VoiceOver Utility); False when it cannot."""
+    script = 'tell application "VoiceOver" to output ' + '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    try:
+        out = subprocess.run(["osascript", "-e", script], capture_output=True, timeout=10)
+        return out.returncode == 0
+    except Exception:
+        return False
+
+
 def stop_voiceover() -> None:
     subprocess.run(["osascript", "-e", 'tell application "VoiceOver" to quit'], capture_output=True, timeout=10)
     if voiceover_running():
@@ -241,9 +252,6 @@ def wait_for_all(speak: Callable[[str], None], pump: Callable[[float], None], _:
     checks = {"accessibility": (accessibility, "--check-accessibility"), "input": (keyboard, "--check-keyboard")}
     if all(check() for check, _flag in checks.values()):
         return False
-    if use_voiceover and not voiceover_running():
-        start_voiceover()                 # NVDA cannot read System Settings yet; VoiceOver can
-        started_voiceover = True
     speak(_("NVDA for Mac will start when it has the permissions it needs. VoiceOver reads System "
             "Settings until then."))
     # Only what NVDA cannot work without is waited for: Accessibility (reading apps) and the keyboard.

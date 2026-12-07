@@ -153,6 +153,12 @@ def main():
 
     finder_icon_view()
 
+    print("== Exit NVDA (NVDA+Q)", flush=True)
+    KEYS["q"] = 12
+    step("NVDA+Q", "q", "Exit NVDA", wait=2.5, nvda=True)
+    step("down: Restart", "down", "Restart")
+    step("escape: Cancel", "escape")
+
     alive = nvda.poll() is None
     print("NVDA still running:", alive, flush=True)
     nvda.terminate()

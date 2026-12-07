@@ -103,6 +103,8 @@ def _main(argv=None) -> int:
     ap.add_argument("--list-languages", action="store_true", help="print NVDA's languages and exit")
     ap.add_argument("--no-speech", action="store_true", help="print what would be spoken instead")
     ap.add_argument("--no-keyboard", action="store_true", help="do not take key commands")
+    ap.add_argument("--disable-addons", action="store_true", help="start without add-ons (until the next restart)")
+    ap.add_argument("--debug-logging", action="store_true", help="log at debug level (until the next restart)")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--check-screen-recording", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--check-input-monitoring", action="store_true", help=argparse.SUPPRESS)
@@ -196,10 +198,11 @@ def _main(argv=None) -> int:
     waiting_speech = LogSpeech(level) if args.no_speech else Speech(conf["speech"]["voice"], conf["speech"]["rate"], level)
     if not conf["general"].get("skipPermissionCheck", False):
         def say_waiting(text):
-            try:
-                waiting_speech.speak(text, interrupt=False)
-            except Exception:
-                _speak_failure(text)
+            # Until it has its permissions NVDA does not speak itself: VoiceOver, when it is on, says
+            # what to do (and reads System Settings); when it is off NVDA stays quiet.
+            logging.getLogger(__name__).warning("%s", text)
+            if not args.no_speech and permissions.voiceover_running():
+                permissions.voiceover_say(text)
         permissions.wait_for_all(say_waiting, _pump, i18n._, use_voiceover=not args.no_speech)
     elif not ax.trusted(prompt=True):
         _wait_for_accessibility(waiting_speech)
@@ -245,7 +248,11 @@ def _main(argv=None) -> int:
             from . import louis
             reader.braille.table = louis.resolve(conf["braille"]["translationTable"], lang)
     from . import addons
-    addons.load(reader)
+    reader.addons_disabled = args.disable_addons
+    if args.debug_logging:
+        logging.getLogger().setLevel(logging.DEBUG)
+    if not args.disable_addons:
+        addons.load(reader)
     logging.getLogger(__name__).info("NVDA for Mac %s, language %s", __version__, lang)
     if conf["general"].get("playStartAndExitSounds", True) and not args.no_speech:
         try:

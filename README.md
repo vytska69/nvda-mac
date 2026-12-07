@@ -22,9 +22,10 @@ Control-click it in Applications and choose Open.
 macOS lets only you give a screen reader its permissions (no app, helper or administrator tool can
 give them to itself). Before it starts NVDA for Mac asks for the two it cannot work without:
 **Accessibility** (reading apps) and **Input Monitoring** (its keyboard commands). For each it opens
-System Settings at the right page and says what to turn on; VoiceOver reads System Settings meanwhile
-(it is started if it is not on). Until both are allowed NVDA takes nothing over: not the keyboard,
-not Caps Lock. Then VoiceOver rests while NVDA runs, and comes back when NVDA quits if it was on
+System Settings at the right page. Until both are allowed NVDA does not speak and takes nothing
+over: not the keyboard, not Caps Lock. If VoiceOver is on, VoiceOver reads System Settings and says
+what to turn on (with "Allow VoiceOver to be controlled with AppleScript" on in VoiceOver Utility);
+if it is off, NVDA waits quietly. Then VoiceOver rests while NVDA runs, and comes back when NVDA quits if it was on
 before. **Screen Recording** (OCR, the magnifier, unlabeled buttons) is asked for the first time you
 use one of those.
 
@@ -335,7 +336,10 @@ dictionaries with the default, voice and temporary dictionaries, Punctuation/sym
 Input gestures), Tools (View log, Speech viewer, Braille viewer, Add-on store, Python console,
 Reload plugins, Remote Access), Help (User Guide, Commands Quick Reference, What's new, NV Access web
 site, License, Welcome dialog, Check for update, About), Configuration profiles, Revert to saved
-configuration, Reset configuration to factory defaults, Save configuration, Exit. Up/Down, Right or
+configuration, Reset configuration to factory defaults, Save configuration, Exit. Exit, like NVDA+Q,
+opens NVDA's Exit NVDA dialog: Exit, Restart, Restart with add-ons disabled and debug logging
+enabled, Restart with debug logging enabled (straight out when "Show exit options when exiting NVDA"
+is off). Up/Down, Right or
 Enter opens a submenu, Left or Escape closes it, the underlined letter runs an item.
 
 Settings... is NVDA's Settings dialog, a real window laid out as on Windows: the title "NVDA

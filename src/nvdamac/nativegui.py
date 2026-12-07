@@ -601,6 +601,15 @@ def open_synthesizer(reader: Any) -> Dialog:
     return dialog
 
 
+def open_dialog(reader: Any, title: str, controls: list, on_ok: Callable[[], None]) -> Dialog:
+    """A small NVDA dialog: its controls, OK and Cancel (the Exit NVDA dialog)."""
+    _state["say"] = reader.say
+    dialog = Dialog(title, [Panel(title, lambda: list(controls))], buttons=("OK", "Cancel"), on_ok=on_ok)
+    dialog.kind = title
+    dialog.show()
+    return dialog
+
+
 class NVDAMenuTarget(NSObject):
     def itemChosen_(self, item):
         run = self.actions.get(item.tag())

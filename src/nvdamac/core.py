@@ -1113,13 +1113,62 @@ class ScreenReader(MoreCommands):
             "Escape closes this.",
         ])
 
-    def cmd_restart(self):
+    def cmd_restart(self, extra: tuple = ()):
+        """Restarts NVDA (the app itself when installed), with extra options such as
+        --disable-addons or --debug-logging for that run only."""
         import os
         import sys
         self.say(_("Restart NVDA"))
         if self.curtain is not None:
             self.curtain.close()
-        os.execv(sys.executable, [sys.executable, "-m", "nvdamac"] + sys.argv[1:])
+        if self.save_config is not None and self.conf["general"].get("saveConfigurationOnExit", True):
+            try:
+                self.save_config()
+            except Exception:
+                log.exception("saving the configuration")
+        keep = [a for a in sys.argv[1:] if a not in ("--disable-addons", "--debug-logging")]
+        program = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "nvdamac"]
+        os.execv(sys.executable, program + keep + list(extra))
+
+    EXIT_ACTIONS = (
+        ("exit", "Exit"), ("restart", "Restart"),
+        ("restart_safe_debug", "Restart with add-ons disabled and debug logging enabled"),
+        ("restart_debug", "Restart with debug logging enabled"),
+    )
+
+    def cmd_quit(self):
+        """NVDA+Q: the Exit NVDA dialog (Exit, Restart, Restart with add-ons disabled and debug logging
+        enabled, Restart with debug logging enabled), or straight out when "Show exit options when
+        exiting NVDA" is off, as NVDA."""
+        if not self.conf["general"].get("askToExit", self.conf["general"].get("showExitOptions", True)):
+            self.exit_now()
+            return
+        from .settings import Combo, Panel, SettingsDialog
+        chosen = {"value": "exit"}
+        combo = Combo("What would you like to &do?", lambda: chosen["value"], lambda v: chosen.__setitem__("value", v),
+                      [key for key, _label in self.EXIT_ACTIONS], lambda v: _(dict(self.EXIT_ACTIONS)[v]))
+
+        def ok():
+            action = chosen["value"]
+            if action == "exit":
+                self.exit_now()
+            elif action == "restart":
+                self.cmd_restart()
+            elif action == "restart_safe_debug":
+                self.cmd_restart(("--disable-addons", "--debug-logging"))
+            elif action == "restart_debug":
+                self.cmd_restart(("--debug-logging",))
+        self.speech.cancel()
+        if self.native_gui and self.call_later is not None:
+            from . import nativegui
+            self.call_later(0.05, lambda: nativegui.open_dialog(self, _("Exit NVDA"), [combo], ok))
+            return
+        dialog = SettingsDialog(lambda text: None, self.speech.speak_character, [Panel("Exit NVDA", lambda: [combo])],
+                                0, on_ok=ok)
+        dialog.say = self.say
+        dialog.pos = 0
+        self.say(f"{_('Exit NVDA')} {_('dialog')} {combo.spoken()}")
+        self.modal = dialog
 
     def cmd_commands_quick_reference(self):
         """NVDA's Commands Quick Reference: every command and its keys, as a document to read."""
@@ -1831,7 +1880,7 @@ class ScreenReader(MoreCommands):
             self.say(message)
             self.speech_mode = new
 
-    def cmd_quit(self):
+    def exit_now(self):
         if self.conf["general"].get("playStartAndExitSounds", True):
             self.sound("exit")
         self.say(_("Exit NVDA"))
@@ -2151,11 +2200,7 @@ class ScreenReader(MoreCommands):
         self.say(_("Configuration restored to factory defaults"))
 
     def cmd_exit_menu_item(self):
-        """Exit, or NVDA's exit options (Exit, Restart) when that setting is on."""
-        if self.conf["general"].get("showExitOptions", False):
-            from .settings import Item, NVDAMenu
-            self.modal = NVDAMenu(self.say, [Item("E&xit", self.cmd_quit), Item("&Restart", self.cmd_restart)])
-            return
+        """NVDA menu > Exit: the Exit NVDA dialog, as NVDA+Q."""
         self.cmd_quit()
 
     def _check_speech_after_change(self, previous) -> None:
@@ -2670,6 +2715,8 @@ class ScreenReader(MoreCommands):
     caps_lock_on: Optional[Callable[[], bool]] = None        # set by macos.run
     poll_focus: Optional[Callable[..., None]] = None
     native_gui = False                  # NVDA's dialogs as real windows (set on macOS)
+    save_config: Optional[Callable[[], None]] = None
+    addons_disabled = False
 
     MOUSE_UNITS = ("character", "word", "line", "paragraph")
 

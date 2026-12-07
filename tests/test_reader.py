@@ -1338,3 +1338,29 @@ def test_sidebar_rows_named_by_text_that_is_a_description():
     deep = Fake("AXRow", [Fake("AXCell", [Fake("AXGroup", [Fake("AXButton", AXTitle="Bluetooth")])])], subrole="AXOutlineRow")
     Fake("AXOutline", [deep])
     assert object_speech(deep).startswith("Bluetooth")
+
+
+def test_nvda_q_opens_the_exit_dialog():
+    """NVDA+Q: Exit NVDA dialog, as NVDA: Exit, Restart, Restart with add-ons disabled and debug
+    logging enabled, Restart with debug logging enabled; OK does it, Escape cancels."""
+    r, speech = reader()
+    quit_calls, restarts = [], []
+    r.on_quit = lambda: quit_calls.append(1)
+    r.cmd_restart = lambda extra=(): restarts.append(tuple(extra))
+    r.handle_key("nvda+q")
+    assert speech.spoken[-1] == "Exit NVDA dialog What would you like to do? combo box Exit"
+    r.handle_key("downArrow")
+    assert speech.spoken[-1] == "Restart"
+    r.handle_key("downArrow")
+    assert speech.spoken[-1] == "Restart with add-ons disabled and debug logging enabled"
+    r.handle_key("enter")
+    assert restarts == [("--disable-addons", "--debug-logging")] and not quit_calls
+    r.handle_key("nvda+q")
+    r.handle_key("escape")
+    assert not quit_calls and r.modal is None
+    r.handle_key("nvda+q")
+    r.handle_key("enter")
+    assert quit_calls == [1]
+    r.conf["general"]["askToExit"] = False
+    r.handle_key("nvda+q")
+    assert quit_calls == [1, 1]

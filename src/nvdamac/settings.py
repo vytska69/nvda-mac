@@ -394,7 +394,7 @@ def panels(reader: Any) -> list[Panel]:
             combo("NVDA &Language (requires restart):", "general", "language", "auto",
                   ["auto"] + i18n.available_languages(), lambda v: _("User default") if v == "auto" else v, set_language),
             check("&Save configuration when exiting NVDA", "general", "saveConfigurationOnExit", True),
-            check("Sho&w exit options when exiting NVDA", "general", "showExitOptions", False),
+            check("Sho&w exit options when exiting NVDA", "general", "askToExit", True),
             check("&Play sounds when starting or exiting NVDA", "general", "playStartAndExitSounds", True),
             check("St&art NVDA after I sign in", "general", "startAfterSignIn", False, _set_login_item),
             check("Automatically check for &updates to NVDA", "update", "autoCheck", True),
