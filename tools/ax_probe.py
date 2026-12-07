@@ -64,16 +64,28 @@ def main():
         time.sleep(1.2)
         focus_report(key)
     from Foundation import NSDistributedNotificationCenter
-    center = NSDistributedNotificationCenter.defaultCenter()
-    for name in ("com.apple.KeyboardUIModeDidChange", "AppleKeyboardUIModeDidChange",
-                 "com.apple.keyboard.fullKeyboardAccessChanged", "AppleNoRedisplayAppearancePreferenceChanged"):
-        center.postNotificationName_object_userInfo_deliverImmediately_(name, None, None, True)
-        time.sleep(1)
-        print("=== posted", name)
-        for key in ("tab", "tab"):
-            keyboard.post_key(key)
-            time.sleep(1.2)
-            focus_report(key)
+    NSDistributedNotificationCenter.defaultCenter().postNotificationName_object_userInfo_deliverImmediately_(
+        "com.apple.KeyboardUIModeDidChange", None, None, True)
+    finder = NSRunningApplication.runningApplicationsWithBundleIdentifier_("com.apple.finder")
+    if finder:
+        finder[0].activateWithOptions_(0)
+        time.sleep(1.5)
+    apps[0].activateWithOptions_(0)
+    time.sleep(1.5)
+    print("=== after switching apps away and back")
+    for key in ("tab", "tab", "tab"):
+        keyboard.post_key(key)
+        time.sleep(1.2)
+        focus_report(key)
+    subprocess.run(["osascript", "-e", 'tell application "System Settings" to quit'])
+    time.sleep(3)
+    subprocess.run(["open", "-b", "com.apple.systempreferences"])
+    time.sleep(6)
+    print("=== after reopening System Settings")
+    for key in ("tab", "tab", "tab"):
+        keyboard.post_key(key)
+        time.sleep(1.2)
+        focus_report(key)
     if "--dump" in sys.argv:
         for window in windows[:1]:
             dump(window)
