@@ -6,8 +6,9 @@ edit fields read by character, word and line as the caret moves, and everything 
 NVDA's own words in every language NVDA is translated into. It runs on the public macOS
 Accessibility API (`AXUIElement`, `AXObserver`) and speaks with the system voices.
 
-Status: **early (0.4)**. It runs and is tested off a Mac with fake elements and on macOS CI, but has
-not yet been used with real apps; expect bugs, and please report them.
+Status: **early (0.12)**. Besides the unit tests, every build runs the real NVDA for Mac on a Mac in
+CI and presses real keys: System Settings' pages and sidebar, NVDA's own Settings dialog, Select
+Synthesizer dialog and menu, Finder, switching synthesizers. Expect bugs, and please report them.
 
 ## Install and run
 
@@ -18,15 +19,24 @@ later), `x86_64` for Intel Macs. Open the .dmg and drag NVDA for Mac to Applicat
 NVDA's braille tables; nothing else to install. The app is not notarised by Apple: the first time,
 Control-click it in Applications and choose Open.
 
-macOS lets only you give a screen reader its permissions (no app can give them to itself). NVDA for
-Mac asks for all three before it starts, one after another: Accessibility (reading apps), Input
-Monitoring (its keyboard commands) and Screen Recording (OCR, the magnifier, unlabeled buttons). For
-each it opens System Settings at the right page and says what to turn on; VoiceOver reads System
-Settings meanwhile (it is started if it is not on). Until all three are allowed NVDA takes nothing
-over: not the keyboard, not Caps Lock. Then VoiceOver rests while NVDA runs, and comes back when NVDA
-quits if it was on before. If macOS offers to quit and reopen NVDA for Mac after Screen Recording,
-choose that. NVDA for Mac does not use Photos, contacts or other personal data: refuse any such
-request. Its log is `~/Library/Logs/nvda-mac.log`.
+macOS lets only you give a screen reader its permissions (no app, helper or administrator tool can
+give them to itself). Before it starts NVDA for Mac asks for the two it cannot work without:
+**Accessibility** (reading apps) and **Input Monitoring** (its keyboard commands). For each it opens
+System Settings at the right page and says what to turn on; VoiceOver reads System Settings meanwhile
+(it is started if it is not on). Until both are allowed NVDA takes nothing over: not the keyboard,
+not Caps Lock. Then VoiceOver rests while NVDA runs, and comes back when NVDA quits if it was on
+before. **Screen Recording** (OCR, the magnifier, unlabeled buttons) is asked for the first time you
+use one of those.
+
+Every new version is a new app to macOS, but System Settings shows one "NVDA for Mac": the switch you
+turn on may belong to an older version. NVDA for Mac removes its older versions' entries itself, and
+when macOS tells only a new process about a permission, it restarts itself instead of asking again.
+If it still keeps asking, select NVDA for Mac in the list, press the minus button, then the plus
+button and add it from Applications again. If it ever hangs while asking, this quits it from
+Terminal: `killall "NVDA for Mac"`.
+
+NVDA for Mac does not use Photos, contacts or other personal data: refuse any such request. Its log
+is `~/Library/Logs/nvda-mac.log`.
 
 From source:
 
@@ -65,7 +75,9 @@ Options (saved in `~/Library/Application Support/nvda-mac/nvda.json`):
 ## Keys
 
 NVDA for Mac has **NVDA's own keys**, as on Windows (NVDA's laptop layout, since Macs have no
-numpad; Windows' Alt is Option). The NVDA key is **Caps Lock**, held (pressed twice quickly it
+numpad; Windows' Alt is Option). F6 / Shift+F6 move between the parts of a window as in Windows
+apps: System Settings' sidebar and page, Finder's sidebar and files, Mail's mailboxes, list and
+message (macOS has no such key, and Tab often stays inside one part). The NVDA key is **Caps Lock**, held (pressed twice quickly it
 turns caps lock on or off, as in NVDA). So NVDA+Control+S is the synthesizer dialog, NVDA+Control+V
 the voice settings, NVDA+N the menu, NVDA+T the title, NVDA+F12 the time, Control+Option+arrows move
 in tables (NVDA's Control+Alt+arrows). If Caps Lock cannot be used, Control+Option is the NVDA key.
@@ -289,8 +301,14 @@ system processes, never the app in front. NVDA for Mac follows them all the time
 keys speak too: Control+F2 (menu bar), Control+F3 (Dock), Control+F8 (status menus), Command+Space
 (Spotlight), Fn+N (Notification Center), Command+Tab. New notifications are read as they appear, as
 NVDA reads Windows notifications. While a menu is open the arrows go to the menu, even over a page in
-browse mode. (macOS needs "Keyboard navigation" on in System Settings › Keyboard for Tab to reach
-every control.)
+browse mode.
+
+So that Tab reaches every control (buttons, switches, pop-up menus) as on Windows, NVDA for Mac turns
+macOS's "Keyboard navigation" on while it runs and puts it back as it was when it quits; an app that
+was already open picks it up when you switch to it. In System Settings, Tab goes through a page's
+controls, F6 goes to the sidebar, the arrows choose a page there (read as "Accessibility tree view
+item 12 of 39") and F6 goes back to the page. SwiftUI pages that report the whole page as focused
+have the control that really has the keyboard read.
 
 ### Apps that show nothing to screen readers
 
@@ -311,7 +329,8 @@ CLDR data as NVDA does (nvaccess/nvda-cldr).
 
 ### The NVDA menu and Settings, as on Windows
 
-NVDA+N opens NVDA's menu with Windows NVDA's structure: Preferences (Settings..., Speech
+NVDA+N opens NVDA's menu, a real menu (as on Windows, the first item is highlighted and each item is
+read with "submenu" and its position), with Windows NVDA's structure: Preferences (Settings..., Speech
 dictionaries with the default, voice and temporary dictionaries, Punctuation/symbol pronunciation,
 Input gestures), Tools (View log, Speech viewer, Braille viewer, Add-on store, Python console,
 Reload plugins, Remote Access), Help (User Guide, Commands Quick Reference, What's new, NV Access web
@@ -319,13 +338,16 @@ site, License, Welcome dialog, Check for update, About), Configuration profiles,
 configuration, Reset configuration to factory defaults, Save configuration, Exit. Up/Down, Right or
 Enter opens a submenu, Left or Escape closes it, the underlined letter runs an item.
 
-Settings... is NVDA's Settings dialog: the categories (General, Speech, Braille, Audio, Vision,
+Settings... is NVDA's Settings dialog, a real window laid out as on Windows: the title "NVDA
+Settings: Speech (normal configuration)", the Categories list on the left, the category's options on
+the right, OK, Cancel and Apply at the bottom. The categories are (General, Speech, Braille, Audio, Vision,
 Magnifier, Keyboard, Mouse, Review Cursor, Object Presentation, Browse Mode, Document Formatting,
 Document Navigation, Remote Access, OCR, Privacy and Security) with NVDA's options, labels and
 translations. Tab / Shift+Tab move between options, Up/Down change a combo box or slider, Space
 checks a check box, Control+Tab changes category, Enter is OK, Escape is Cancel and undoes the
-changes. NVDA+Control+G, S, V, A, U, K, M, O, B, D and W open it at General, Speech (synthesizer and
-voice), Braille, Audio, Keyboard, Mouse, Object Presentation, Browse Mode, Document Formatting and
+changes. As on Windows, the Speech category shows the synthesizer's name (read only) and Change...,
+and NVDA+Control+S opens the Select Synthesizer dialog (the choice applies on OK). NVDA+Control+G,
+V, A, U, K, M, O, B, D and W open Settings at General, Speech, Braille, Audio, Keyboard, Mouse, Object Presentation, Browse Mode, Document Formatting and
 Magnifier, as on Windows. Options that only exist on Windows (sign-in screen, UI Automation, touch
 screens, COM registration) are not there.
 
@@ -352,7 +374,7 @@ copy link and Control+Alt+Delete. NVDA+N › Input gestures binds any of them to
 
 ### Synthesisers
 
-NVDA+N › Synthesizer (or `--synth`): the macOS voices, **eSpeak NG** (`brew install espeak-ng`,
+NVDA+Control+S, Select Synthesizer (or `--synth`): the macOS voices, **eSpeak NG** (`brew install espeak-ng`,
 NVDA's default) or **NV Speech Player**, NV Access's Klatt formant synthesiser
 (nvaccess/NVSpeechPlayer, voices Adam, Benjamin, Caleb, David). NV Speech Player uses eSpeak NG for
 the phonemes, so it needs eSpeak NG too; its C++ engine is built when the app is made, or on first use
@@ -400,11 +422,10 @@ the host and the key, Enter connects. While controlling, NVDA+F11 sends the keyb
 computer (Caps Lock / Control+Option become its NVDA key) and back; its speech, tones, braille and
 clipboard come here. NVDA+Shift+Command+C sends the clipboard.
 
-### Settings window and sound split
+### Sound split
 
-NVDA+N › Preferences opens the settings as a real window (pop-up menus, Save), for a sighted helper
-or a VoiceOver user; NVDA for Mac users have the same settings in NVDA+N. Sound split mode puts NV
-Speech Player's speech on the left or the right, as NVDA's sound split.
+Sound split mode (Settings › Audio, NVDA+Option+S) puts NV Speech Player's and eSpeak NG's speech on
+the left or the right, as NVDA's sound split.
 
 ### Configuration profiles and gestures
 
