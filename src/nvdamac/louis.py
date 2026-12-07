@@ -69,10 +69,16 @@ def table_name(file_name: str) -> str:
 
 class Louis:
     def __init__(self):
-        path = next((p for p in PATHS if os.path.exists(p)), None) or ctypes.util.find_library("louis")
+        from . import bundle
+        path = bundle.path("liblouis.dylib") or bundle.path("liblouis.20.dylib") or \
+            next((p for p in PATHS if os.path.exists(p)), None) or ctypes.util.find_library("louis")
         if not path:
             raise RuntimeError("liblouis not found: brew install liblouis")
         self.lib = ctypes.CDLL(path)
+        tables = bundle.path("liblouis-data")
+        if tables:                                  # <data>/liblouis/tables, inside the app
+            self.lib.lou_setDataPath.argtypes = [ctypes.c_char_p]
+            self.lib.lou_setDataPath(tables.encode())
         self.lib.lou_charSize.restype = ctypes.c_int
         self.char_size = self.lib.lou_charSize()
         self.wchar = ctypes.c_uint16 if self.char_size == 2 else ctypes.c_uint32

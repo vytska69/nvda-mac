@@ -40,6 +40,10 @@ SYNTH_CALLBACK = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.POINTER(ctypes.c_short), 
 
 
 def find_library() -> Optional[str]:
+    from . import bundle
+    inside = bundle.path("libespeak-ng.dylib") or bundle.path("libespeak-ng.1.dylib")
+    if inside:
+        return inside
     for path in LIBRARY_PATHS:
         if os.path.exists(path):
             return path
@@ -53,8 +57,7 @@ class EspeakSpeech(BaseSpeech):
         if not path:
             raise RuntimeError("eSpeak NG not found: brew install espeak-ng")
         self.lib = ctypes.CDLL(path)
-        self.lib.espeak_Initialize.restype = ctypes.c_int
-        if self.lib.espeak_Initialize(AUDIO_OUTPUT_PLAYBACK, 0, None, 0) <= 0:
+        if initialize(self.lib, AUDIO_OUTPUT_PLAYBACK) <= 0:
             raise RuntimeError("eSpeak NG did not start")
         self.marks: dict[str, Callable[[], None]] = {}
         self._callback = SYNTH_CALLBACK(self._on_events)
@@ -108,3 +111,15 @@ class EspeakSpeech(BaseSpeech):
     @staticmethod
     def voices():
         return []
+
+
+def data_path() -> Optional[bytes]:
+    """The folder holding espeak-ng-data when it is inside the app; None: eSpeak's own."""
+    from . import bundle
+    return bundle.root().encode() if bundle.path("espeak-ng-data") else None
+
+
+def initialize(lib, output: int) -> int:
+    lib.espeak_Initialize.restype = ctypes.c_int
+    lib.espeak_Initialize.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+    return lib.espeak_Initialize(output, 0, data_path(), 0)

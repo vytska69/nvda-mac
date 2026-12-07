@@ -20,6 +20,8 @@ def main(argv=None) -> int:
     ap.add_argument("--no-speech", action="store_true", help="print what would be spoken instead")
     ap.add_argument("--no-keyboard", action="store_true", help="do not take key commands")
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--self-test", action="store_true",
+                    help="check that the synthesisers, braille tables and translations load, then exit")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING,
                         format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -28,6 +30,19 @@ def main(argv=None) -> int:
         handler.setLevel(logging.INFO if args.verbose else logging.WARNING)
     logging.getLogger().setLevel(logging.INFO)
     logging.getLogger().addHandler(log_ring)          # NVDA+N > View log
+    from . import bundle
+    if bundle.root() is not None:                     # the installed app: a log file to send with bug reports
+        import os
+        log_file = os.path.expanduser("~/Library/Logs/nvda-mac.log")
+        try:
+            handler = logging.FileHandler(log_file, encoding="utf-8")
+            handler.setLevel(logging.INFO)
+            handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
+            logging.getLogger().addHandler(handler)
+        except OSError:
+            pass
+    if args.self_test:
+        return self_test()
 
     if args.list_languages:
         print("\n".join(i18n.available_languages()))
@@ -95,6 +110,54 @@ def main(argv=None) -> int:
     finally:
         config.save(conf)
     return 0
+
+
+def self_test() -> int:
+    """For the installer build: everything that travels inside the app loads and works."""
+    import ctypes
+    failures = 0
+
+    def check(name, func):
+        nonlocal failures
+        try:
+            print(f"{name}: {func()}")
+        except Exception as e:
+            failures += 1
+            print(f"{name}: FAILED {e!r}")
+
+    from . import louis, symbols
+    check("languages", lambda: len(i18n.available_languages()))
+    check("symbols", lambda: symbols.process("Hi 😀, 1.5", "some", "en"))
+
+    def espeak_voice():
+        from .espeak import find_library, initialize
+        lib = ctypes.CDLL(find_library())
+        if initialize(lib, 2) <= 0:
+            raise RuntimeError("espeak_Initialize")
+        return find_library()
+    check("eSpeak NG", espeak_voice)
+
+    def speech_player():
+        from .speechplayer import SpeechPlayerSpeech
+        s = SpeechPlayerSpeech(output=False)
+        s.speak("Hello")
+        buf = (ctypes.c_short * 512)()
+        total = 0
+        while (n := s._render(512, ctypes.addressof(buf))) > 0:
+            total += n
+        if total < 1000:
+            raise RuntimeError(f"only {total} samples")
+        return f"{total} samples"
+    check("NV Speech Player", speech_player)
+
+    def braille():
+        lib = louis.get()
+        if lib is None:
+            raise RuntimeError("liblouis did not load")
+        return lib.translate("en-ueb-g2.ctb", "the knowledge")[0] + " " + lib.translate("lt-6dot.utb", "Ąžuolas")[0]
+    check("liblouis", braille)
+    print("self-test", "FAILED" if failures else "ok")
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

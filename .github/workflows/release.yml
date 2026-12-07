@@ -1,0 +1,72 @@
+name: Installer
+
+# Builds the installers (.dmg and .pkg, Apple silicon and Intel) and puts them on GitHub Releases:
+# every push to main updates the "latest" pre-release; a tag v1.2.3 makes a release of its own.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          brew install espeak-ng liblouis
+          python -m pip install . pyinstaller
+      - name: Build the installers
+        run: bash tools/build_installer.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.runner }}
+          path: |
+            dist/*.dmg
+            dist/*.pkg
+
+  release:
+    needs: build
+    # Publish whatever was built, even if one of the two Macs failed.
+    if: always() && needs.build.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish
+        run: |
+          ls -la out
+          files=$(ls out/*.dmg out/*.pkg 2>/dev/null || true)
+          if [ -z "$files" ]; then echo "no installers were built"; exit 1; fi
+          notes="NVDA for Mac. Open the .dmg and drag the app to Applications, or run the .pkg.
+          The app is not notarised: the first time, Control-click it in Applications and choose Open.
+          Then allow it in System Settings > Privacy & Security > Accessibility and Input Monitoring.
+          *-arm64: Apple silicon (M1 and later). *-x86_64: Intel Macs."
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            gh release create "$GITHUB_REF_NAME" $files --title "NVDA for Mac ${GITHUB_REF_NAME#v}" --notes "$notes"
+          else
+            gh release delete latest --cleanup-tag --yes 2>/dev/null || true
+            gh release create latest $files --prerelease --target "$GITHUB_SHA" \
+              --title "NVDA for Mac (latest build)" --notes "$notes
+
+          Built from ${GITHUB_SHA::7} on main."
+          fi

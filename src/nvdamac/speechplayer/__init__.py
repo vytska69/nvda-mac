@@ -49,11 +49,10 @@ class Phonemizer:
     IPA_WITH_TIES = 0x36100 + 0x82          # as NVDA's driver: IPA, U+0361 ties between letters of a phoneme
 
     def __init__(self, language: str = "en"):
-        from ..espeak import find_library
+        from ..espeak import find_library, initialize
         path = find_library() or ctypes.util.find_library("espeak-ng") or "libespeak-ng.so.1"
         self.lib = ctypes.CDLL(path)
-        self.lib.espeak_Initialize.restype = ctypes.c_int
-        if self.lib.espeak_Initialize(self.AUDIO_OUTPUT_SYNCHRONOUS, 0, None, 0) <= 0:
+        if initialize(self.lib, self.AUDIO_OUTPUT_SYNCHRONOUS) <= 0:
             raise RuntimeError("eSpeak NG did not start")
         self.lib.espeak_TextToPhonemes.restype = ctypes.c_char_p
         self.lib.espeak_TextToPhonemes.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_int, ctypes.c_int]
