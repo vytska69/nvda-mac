@@ -57,6 +57,9 @@ codesign --force --deep --sign - "$app"
 
 # The app checks itself before it is packed: its parts load, and it really starts.
 "$app/Contents/MacOS/$name" --self-test
+# Switching synthesizers the way a user does (the Settings dialog's combo box) must not crash the app.
+NVDAMAC_CONFIG_DIR="$(mktemp -d)" "$app/Contents/MacOS/$name" --test-synths 2>&1 | tee build/synths.log
+grep -q "synth test done" build/synths.log
 log_file="$HOME/Library/Logs/nvda-mac.log"
 rm -f "$log_file"
 NVDAMAC_CONFIG_DIR="$(mktemp -d)" "$app/Contents/MacOS/$name" --no-speech -v &

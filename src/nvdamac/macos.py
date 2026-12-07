@@ -294,6 +294,9 @@ def run(reader, use_keyboard=True):
         import atexit
         import signal
         atexit.register(caps.restore)          # Caps Lock is Caps Lock again when NVDA for Mac stops
+        if caps.active:
+            from . import guard
+            guard.caps_lock_original(caps.original)   # ...also if it crashes
         signal.signal(signal.SIGTERM, lambda *_a: (caps.restore(), AppHelper.stopEventLoop()))
     else:
         import signal

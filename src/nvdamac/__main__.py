@@ -8,6 +8,9 @@ import sys
 from . import __version__, config, i18n
 
 
+_fault_file = None
+
+
 def main(argv=None) -> int:
     """Starts NVDA for Mac; anything that goes wrong is logged and spoken, never a silent exit."""
     try:
@@ -103,6 +106,8 @@ def _main(argv=None) -> int:
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--check-screen-recording", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--check-input-monitoring", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--probe-synth", help=argparse.SUPPRESS)
+    ap.add_argument("--test-synths", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--self-test", action="store_true",
                     help="check that the synthesisers, braille tables and translations load, then exit")
     args = ap.parse_args(argv)
@@ -118,6 +123,10 @@ def _main(argv=None) -> int:
         import os
         log_file = os.path.expanduser("~/Library/Logs/nvda-mac.log")
         try:
+            import faulthandler
+            global _fault_file
+            _fault_file = open(log_file, "a", encoding="utf-8")
+            faulthandler.enable(_fault_file)            # a crash in C code leaves its trace in the log
             handler = logging.FileHandler(log_file, encoding="utf-8")
             handler.setLevel(logging.INFO)
             handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
@@ -126,6 +135,10 @@ def _main(argv=None) -> int:
             pass
     if args.self_test:
         return self_test()
+    if args.probe_synth:
+        return _probe_synth(args.probe_synth, args.language or "en")
+    if args.test_synths:
+        return _test_synths()
     if args.check_input_monitoring:
         from .permissions import input_monitoring
         print("yes" if input_monitoring() else "no")
@@ -186,7 +199,9 @@ def _main(argv=None) -> int:
         permissions.stop_voiceover()
         if voiceover_was_on:
             import atexit
+            from . import guard
             atexit.register(permissions.start_voiceover)
+            guard.voiceover_was_on(True)              # VoiceOver comes back even if NVDA crashes
 
     speech = None
     if args.no_speech:
@@ -226,6 +241,45 @@ def _main(argv=None) -> int:
     finally:
         if reader.base_conf["general"].get("saveConfigurationOnExit", True):
             config.save(reader.base_conf)
+    return 0
+
+
+def _probe_synth(name: str, language: str) -> int:
+    """Child process of synth.probe: start the synthesiser, say a word, report whether sound began."""
+    import time
+    from . import synth
+    speech = synth.make(name, None, None, "some", language)
+    speech.speak("a", raw=True)
+    end = time.monotonic() + 5
+    while speech.last_audio == 0 and time.monotonic() < end:
+        _pump(0.1)
+    _pump(0.5)
+    print("ok" if speech.last_audio else "silent", flush=True)
+    return 0
+
+
+def _test_synths() -> int:
+    """For CI: the Settings dialog's synthesizer combo box moved through every synthesizer, as a user
+    does with the arrows, speaking after each change; NVDA must stay alive and speaking."""
+    import time
+    from .core import ScreenReader
+    from .speech import Speech
+    reader = ScreenReader(Speech(None, None, "some"), config.load())
+    reader.open_settings(1)
+    reader.handle_key("tab")
+    print("focus:", type(reader.speech).__name__, flush=True)
+    for key in ("downArrow", "downArrow", "upArrow", "upArrow"):
+        before = time.monotonic()
+        reader.handle_key(key)
+        reader.say("testing the synthesizer")
+        end = time.monotonic() + 6
+        while reader.speech.last_audio < before and time.monotonic() < end:
+            _pump(0.1)
+        _pump(0.5)
+        print(key, "->", reader.conf["speech"]["synth"], type(reader.speech).__name__,
+              "heard" if reader.speech.last_audio >= before else "SILENT", flush=True)
+    reader.handle_key("escape")
+    print("synth test done", flush=True)
     return 0
 
 

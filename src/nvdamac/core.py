@@ -2028,6 +2028,11 @@ class ScreenReader(MoreCommands):
         def set_synth(name):
             from . import synth
             from .i18n import resolve
+            if getattr(self, "probe_synths", True):
+                problem = synth.probe(name, resolve(conf["general"]["language"]))
+                if problem:
+                    self.say(_("Could not load the %s synthesizer.") % synth.NAMES[name])
+                    return
             try:
                 speech = synth.make(name, None, conf["speech"]["rate"], conf["speech"]["symbolLevel"],
                                     resolve(conf["general"]["language"]))

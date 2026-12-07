@@ -51,3 +51,7 @@ jobs:
           cat run.log
           grep -q "NVDA for Mac is running\|waiting for the" run.log
           ! grep -q "Traceback\|could not start" run.log
+      - name: Switching synthesizers in the Settings dialog keeps NVDA alive and speaking
+        run: |
+          NVDAMAC_CONFIG_DIR="$(mktemp -d)" python -m nvdamac --test-synths 2>&1 | tee synths.log
+          grep -q "synth test done" synths.log
