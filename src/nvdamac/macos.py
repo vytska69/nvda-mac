@@ -29,6 +29,8 @@ NOTIFICATIONS = (
     "AXTitleChanged",
     "AXLiveRegionChanged",
     "AXAnnouncementRequested",
+    "AXLayoutChanged",
+    "AXRowCountChanged",
 )
 
 
@@ -115,6 +117,9 @@ class Apps(NSObject):
                 self.reader.page_loaded(element)
             elif name == "AXLiveRegionChanged":
                 self.reader.live_region_changed(element)
+                self.reader.content_changed(element)
+            elif name in ("AXLayoutChanged", "AXRowCountChanged"):
+                self.reader.content_changed(element)
             elif name == "AXSelectedChildrenChanged":
                 selected = element.get("AXSelectedChildren") or []
                 if selected:
@@ -190,6 +195,7 @@ def run(reader, use_keyboard=True):
     reader.send_key = lambda name: post_key(name, modifier or CONTROL | OPTION)
     reader.battery_status = battery_status
     reader.run_async = addonstore._thread_then_main
+    reader.call_later = lambda delay, func: AppHelper.callLater(delay, func)
     apps.start()
     try:
         mouse = Mouse(reader)

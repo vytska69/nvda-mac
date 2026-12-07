@@ -114,6 +114,9 @@ Up/Down; selections are spoken, and typed characters and words are echoed. Capit
 higher pitch. With the mouse, what is under the pointer is read. Announcements apps make
 (`AXAnnouncementRequested`) and live regions on web pages are read as they come.
 
+Browse mode follows pages that change while you read (new messages, loaded results): it is
+updated in the background and the cursor stays on the same text. NVDA+F5 refreshes it by hand.
+
 Emoji and other Unicode symbols are read by name in every language, from the Unicode Consortium's
 CLDR data as NVDA does (nvaccess/nvda-cldr).
 

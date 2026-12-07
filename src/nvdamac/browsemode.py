@@ -467,6 +467,32 @@ class Buffer:
                     return True
         return False
 
+    def position(self) -> tuple:
+        """Where the caret is, in terms that survive a rebuild: (element, offset in it, line text, line number)."""
+        seg, line = self.segment, self.current
+        if line is None:
+            return None, 0, "", 0
+        offset = self.caret - self.starts[self.index]
+        return (seg.element if seg else None, offset - (seg.start if seg else 0), line.text, self.index)
+
+    def restore(self, position: tuple) -> None:
+        """Puts the caret back where position() was taken, in a rebuilt buffer (NVDA keeps the caret
+        on the same content when a page changes)."""
+        element, inside, text, index = position
+        if element is not None:
+            for i, line in enumerate(self.lines):
+                for seg in line.segments:
+                    if seg.element == element:
+                        self.caret = self.starts[i] + seg.start + min(inside, max(seg.end - seg.start - 1, 0))
+                        return
+        if text:
+            matches = [i for i, line in enumerate(self.lines) if line.text == text]
+            if matches:
+                self.caret = self.starts[min(matches, key=lambda i: abs(i - index))]
+                return
+        if self.lines:
+            self.caret = self.starts[min(index, len(self.lines) - 1)]
+
     def lines_from_caret(self) -> list[tuple[int, str]]:
         return [(i, line_speech(self.lines[i])) for i in range(self.index, len(self.lines))]
 

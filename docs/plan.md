@@ -8,14 +8,14 @@ live regions, the NVDA menu with settings, eSpeak NG, braille through BRLTTY, NV
 an app bundle, the review cursor, OCR (Vision), speech dictionaries, emoji names (CLDR), the
 Add-on Store, app modules, configuration profiles, gestures.ini, review modes (object, document,
 screen), formatting, clipboard and battery reports, input help, sleep mode, braille keys and routing,
-bulk attribute reads, NV Speech Player, liblouis braille tables, the add-on API's NVDAObjects, controlTypes, events and overlays, braille input, speech and braille viewers, add-on updates.
+bulk attribute reads, NV Speech Player, liblouis braille tables, the add-on API's NVDAObjects, controlTypes, events and overlays, braille input, speech and braille viewers, add-on updates, browse mode following page changes.
 
 Next, roughly in order:
 
 1. **Test with real apps and fix.** Safari, Chrome, Finder, System Settings, Mail, TextEdit,
    Terminal. Expect role and attribute differences between WebKit and Chromium.
-2. **Browse mode.** Row and column headers when moving in tables; updating the buffer when the page
-   changes instead of rebuilding it; speed on big pages (one bulk read of the tree); NVDA's
+2. **Browse mode.** Row and column headers when moving in tables; rebuilding only the changed part
+   of the page (now the whole page is rebuilt, keeping the caret); NVDA's
    "screen layout" option; landmarks and regions in the elements list with nesting.
 3. **Speech.** Synthesiser choice in the menu, rate boost, say all by sentence.
 4. **Braille.** NVDA's own

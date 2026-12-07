@@ -560,11 +560,36 @@ class ScreenReader:
         self.say(_("Focus mode") if self.focus_mode else _("Browse mode"))
 
     def cmd_refresh_buffer(self):
-        if self.buffer is not None:
-            caret = self.buffer.caret
-            self.buffer = self._make_buffer(self.buffer.root)
-            self.buffer.caret = min(caret, max(len(self.buffer.text) - 1, 0))
+        if self.buffer is not None and not self.virtual_document:
+            self._rebuild_buffer()
             self.say(_("Refreshed"))
+
+    def _rebuild_buffer(self) -> None:
+        position = self.buffer.position()
+        self.buffer = self._make_buffer(self.buffer.root)
+        self.buffer.restore(position)
+
+    call_later: Optional[Callable[[float, Callable[[], None]], None]] = None    # set by macos.run
+    _update_pending = False
+
+    def content_changed(self, element: Any) -> None:
+        """Part of the page changed (AXLayoutChanged and similar): browse mode is updated a moment
+        later, once the burst of changes is over, keeping the caret on the same content."""
+        if self.buffer is None or self.virtual_document or element is None:
+            return
+        web = web_area_of(element) if element.role != "AXWebArea" else element
+        if web is None or not web == self.buffer.root or self._update_pending:
+            return
+
+        def update():
+            self._update_pending = False
+            if self.buffer is not None and not self.virtual_document and self.buffer.root == web:
+                self._rebuild_buffer()
+        if self.call_later is None:
+            update()
+        else:
+            self._update_pending = True
+            self.call_later(0.4, update)
 
     def cmd_cycle_symbol_level(self):
         level = self.speech.symbol_level

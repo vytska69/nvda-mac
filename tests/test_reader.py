@@ -672,3 +672,20 @@ def test_parse_gesture_for_sending_keys():
     assert parse_gesture("kb:NVDA+shift+tab") == (48, CONTROL | OPTION | SHIFT)
     assert parse_gesture("kb:windows+c") == (8, COMMAND)
     assert parse_gesture("kb:applications") is None
+
+
+def test_page_changes_update_browse_mode_and_keep_the_caret():
+    r, speech = reader()
+    root = page()
+    r.focus_changed(root)
+    for _ in range(3):
+        r.handle_key("downArrow")
+    assert speech.spoken[-1] == "link News"
+    # A script inserts a paragraph at the top of the page.
+    new = text("Breaking news")
+    new.attrs["AXParent"] = root
+    root.attrs["AXChildren"].insert(0, new)
+    r.content_changed(new)
+    assert r.buffer.lines[0].text == "Breaking news"
+    r.handle_key("upArrow")
+    assert speech.spoken[-1] == "link Home"          # still next to News, not one line off
