@@ -170,7 +170,7 @@ class MacSystem:
 
 # Keyboard navigation -----------------------------------------------------------------------------
 KEYBOARD_UI_MODE = "AppleKeyboardUIMode"
-KEYBOARD_UI_CHANGED = "com.apple.KeyboardUIModeDidChangeNotification"
+KEYBOARD_UI_CHANGED = "com.apple.KeyboardUIModeDidChange"         # what WebKit and AppKit listen for
 
 
 def keyboard_ui_mode() -> Optional[int]:
