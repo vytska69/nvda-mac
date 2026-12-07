@@ -97,12 +97,55 @@ def stop_voiceover() -> None:
         subprocess.run(["killall", "VoiceOver"], capture_output=True)
 
 
+def app_path() -> str:
+    """The NVDA for Mac.app this process runs from (or the Python executable when run from source)."""
+    exe = sys.executable
+    marker = ".app/Contents/"
+    return exe[: exe.index(marker) + 4] if marker in exe else exe
+
+
+def where_problem() -> str:
+    """Why a permission given in System Settings may not reach this copy of NVDA for Mac."""
+    path = app_path()
+    if "/AppTranslocation/" in path:
+        return "translocated"            # macOS runs a hidden copy of a downloaded app: the grant goes elsewhere
+    if path.startswith("/Volumes/"):
+        return "dmg"                     # started from the disk image, not from Applications
+    return ""
+
+
+def diagnose() -> None:
+    """Writes what macOS knows about this app to the log, for bug reports."""
+    path = app_path()
+    log.warning("app: %s; trusted for Accessibility: %s; input monitoring: %s; screen recording: %s",
+                path, accessibility(), input_monitoring(), screen_recording())
+    try:
+        out = subprocess.run(["codesign", "-dv", path], capture_output=True, text=True, timeout=10)
+        log.warning("signature: %s", " ".join(line for line in out.stderr.splitlines()
+                                             if line.startswith(("Identifier", "CDHash", "Signature", "TeamIdentifier"))))
+        out = subprocess.run(["xattr", path], capture_output=True, text=True, timeout=10)
+        log.warning("attributes: %s", out.stdout.strip().replace("\n", " "))
+    except Exception:
+        pass
+
+
 def wait_for_all(speak: Callable[[str], None], pump: Callable[[float], None], _: Callable[[str], str],
                  use_voiceover: bool = True) -> bool:
     """Asks for each missing permission until all are allowed. True if VoiceOver was started here."""
+    diagnose()
+    problem = where_problem()
+    if problem:
+        # A permission given now would go to a temporary copy: say how to start the real one.
+        speak(_("NVDA for Mac is not running from the Applications folder. Quit it, drag NVDA for Mac into "
+                "Applications, and open it from there. If it was downloaded, open Terminal and type: xattr -dr "
+                "com.apple.quarantine \"/Applications/NVDA for Mac.app\""))
+        log.warning("running from %s (%s)", app_path(), problem)
     messages = {
-        "accessibility": _("NVDA for Mac needs Accessibility permission. In the System Settings window that "
-                           "opened, turn on NVDA for Mac under Accessibility."),
+        "accessibility": _("NVDA for Mac needs Accessibility permission, which is not the same as System and App "
+                           "Protection Override. In the System Settings window that opened, under Accessibility, "
+                           "turn on NVDA for Mac. If it is already on, select it, press the minus button to remove "
+                           "it, then the plus button to add NVDA for Mac from Applications again: a new version is "
+                           "a new app to macOS."),
         "input": _("Now NVDA for Mac needs Input Monitoring for its keyboard commands. In System Settings, "
                    "turn on NVDA for Mac under Input Monitoring."),
         "screen": _("Last, NVDA for Mac needs Screen Recording for OCR and the magnifier. In System Settings, "
