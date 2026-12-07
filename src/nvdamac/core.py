@@ -227,7 +227,17 @@ def focused_descendant(element: Any, limit: int = 300) -> Any:
     while one control in it has the keyboard focus: that control is what NVDA reads."""
     if element.role in ("AXOutline", "AXTable", "AXList"):
         rows = element.get("AXSelectedRows") or element.get("AXSelectedChildren") or []
-        return rows[0] if rows else element         # a list with the focus: its selected item, as NVDA
+        # A list with the focus: its selected item, as NVDA.
+        return focused_descendant(rows[0], limit) if rows and rows[0] != element else element
+    if element.role == "AXGroup" and not name_text(element):
+        # Finder's icon view: each icon is a nameless (and "disabled") group around the file's picture,
+        # which has the name and the selection.
+        kids = element.get("AXChildren") or []
+        if 0 < len(kids) <= 3:
+            named = [k for k in kids if k.get("AXSelected") is True and name_text(k)] or \
+                [k for k in kids if name_text(k)]
+            if named:
+                return named[0]
     if element.role not in FOCUS_CONTAINERS or name_text(element):
         return element
     from .ax import busy

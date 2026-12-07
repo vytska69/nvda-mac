@@ -114,8 +114,15 @@ def _translate_all() -> None:
     pgettext("aria", "form")
 
 
+def _is_file_icon(element: Any) -> bool:
+    """A file or folder in Finder's icon view (its picture, named by the file)."""
+    return element.role == "AXImage" and bool(element.get("AXFilename"))
+
+
 def role_text(element: Any) -> str:
     role, subrole = element.role, element.subrole
+    if _is_file_icon(element):
+        return _("list item")
     landmark = LANDMARKS.get(subrole)
     if landmark:
         return f"{pgettext('aria', landmark)} {_('landmark')}"
@@ -224,7 +231,8 @@ def state_texts(element: Any) -> list[str]:
         states.append(_("checked") if element.get("AXValue") == 1 else _("not checked"))
     elif role == "AXMenuItem" and element.get("AXMenuItemMarkChar"):
         states.append(_("checked"))
-    if element.get("AXSelected") is True and role in ("AXRow", "AXCell", "AXRadioButton", "AXTab", "AXMenuItem"):
+    if element.get("AXSelected") is True and (role in ("AXRow", "AXCell", "AXRadioButton", "AXTab", "AXMenuItem")
+                                              or _is_file_icon(element)):
         states.append(_("selected"))
     expanded = element.get("AXExpanded")
     if expanded is not None and role in ("AXRow", "AXComboBox", "AXPopUpButton", "AXDisclosureTriangle", "AXButton", "AXLink"):
@@ -248,6 +256,12 @@ def state_texts(element: Any) -> list[str]:
 
 def position_text(element: Any) -> str:
     """"3 of 10" for rows, list items and menu items."""
+    if _is_file_icon(element):
+        group = element.get("AXParent")
+        section = group.get("AXParent") if group is not None else None
+        icons = [g for g in (section.get("AXChildren") or []) if g.get("AXIdentifier")] if section is not None else []
+        index = next((i for i, g in enumerate(icons) if g == group), None)
+        return _("{number} of {total}").format(number=index + 1, total=len(icons)) if index is not None else ""
     if element.role not in ("AXRow", "AXRadioButton", "AXMenuItem", "AXCell"):
         return ""
     index = element.get("AXIndex")

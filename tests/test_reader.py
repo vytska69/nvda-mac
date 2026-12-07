@@ -1308,3 +1308,21 @@ def test_f6_moves_between_the_parts_of_a_window():
     assert outline.attrs.get("AXFocused") is True and "Sidebar" in speech.spoken[-1]
     r.handle_key("shift+f6")
     assert about.attrs.get("AXFocused") is True and speech.spoken[-1].startswith("About button")
+
+
+def test_finder_icon_view_reads_file_names():
+    """Finder's icon view: the selected icon is a nameless, disabled group around the named picture."""
+    def icon(name, selected=False):
+        return Fake("AXGroup", [Fake("AXImage", AXTitle=name, AXDescription=name, AXFilename=name,
+                                     AXSelected=selected)], AXEnabled=False, AXIdentifier=name)
+    icons = [icon("Apple.txt", True), icon("Banana report.txt"), icon("Cherry notes.txt")]
+    section = Fake("AXList", [Fake("AXGroup", AXEnabled=False)] + icons, subrole="AXSectionList", AXEnabled=False)
+    view = Fake("AXList", [section], subrole="AXCollectionList", AXDescription="icon view")
+    view.attrs["AXSelectedChildren"] = [icons[0]]
+    r, speech = reader()
+    r.focus_changed(view)
+    assert speech.spoken[-1] == "Apple dot txt list item selected 1 of 3"
+    view.attrs["AXSelectedChildren"] = [icons[1]]
+    r.selection_moved(view, [icons[1]])
+    assert speech.spoken[-1].startswith("Banana report dot txt list item") and "2 of 3" in speech.spoken[-1]
+    assert "unavailable" not in speech.spoken[-1]

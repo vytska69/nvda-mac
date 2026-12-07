@@ -259,11 +259,9 @@ class Dialog:
                     view = (NVDAReadOnlyField if isinstance(control, Text) else AppKit.NSTextField).alloc() \
                         .initWithFrame_(rect)
                     view.setStringValue_(str(control.get() or ""))
-                    if isinstance(control, Text):
-                        view.setEditable_(False)
-                        view.setSelectable_(True)
-                    else:
-                        view.setDelegate_(self.controller)
+                    # A read-only field stays editable to macOS (so Tab always stops there) and
+                    # puts its text back when typed in.
+                    view.setDelegate_(self.controller)
                 view.setAccessibilityLabel_(label_text)
             doc.addSubview_(view)
             self.views[key(view)] = control
@@ -382,7 +380,9 @@ class Dialog:
 
     def text_changed(self, field) -> None:
         control = self.views.get(key(field))
-        if isinstance(control, Edit):
+        if isinstance(control, Text):
+            field.setStringValue_(str(control.get() or ""))
+        elif isinstance(control, Edit):
             control.remember()
             control.set(str(field.stringValue()))
 
