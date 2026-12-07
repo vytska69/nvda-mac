@@ -422,10 +422,10 @@ class Dialog:
 
     def focus_moved(self) -> None:
         view = self.window.firstResponder()
-        key = key(view.delegate()) if isinstance(view, AppKit.NSTextView) and view.isFieldEditor() else key(view)
-        if key == self.last_focus:
+        focus_key = key(view.delegate()) if isinstance(view, AppKit.NSTextView) and view.isFieldEditor() else key(view)
+        if focus_key == self.last_focus:
             return
-        self.last_focus = key
+        self.last_focus = focus_key
         text = self.describe(view)
         if text:
             _say(text)
