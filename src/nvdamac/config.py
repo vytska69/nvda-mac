@@ -14,6 +14,7 @@ log = logging.getLogger(__name__)
 
 DEFAULTS = {
     "general": {"language": "auto"},
+    "profileTriggers": {},          # app name (lower case) -> profile name
     "speech": {
         "synth": "system",          # system (AVSpeechSynthesizer) or espeak (eSpeak NG, NVDA's default)
         "voice": None,              # a voice language ("lt-LT") or identifier; None: the system's
@@ -67,3 +68,63 @@ def save(conf: dict) -> None:
     p = path()
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(conf, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+# Configuration profiles (NVDA's config profiles): partial settings in profiles/<name>.json laid over
+# the normal configuration while the profile is active; "triggers" activate one for an app.
+def profiles_dir() -> pathlib.Path:
+    return path().parent / "profiles"
+
+
+def profile_names() -> list[str]:
+    d = profiles_dir()
+    return sorted(p.stem for p in d.glob("*.json")) if d.is_dir() else []
+
+
+def load_profile(name: str) -> dict:
+    try:
+        return json.loads((profiles_dir() / f"{name}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_profile(name: str, overrides: dict) -> None:
+    profiles_dir().mkdir(parents=True, exist_ok=True)
+    (profiles_dir() / f"{name}.json").write_text(json.dumps(overrides, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def apply_profile(base: dict, name: str) -> dict:
+    return _merge(base, load_profile(name))
+
+
+def diff(base: dict, current: dict) -> dict:
+    """The settings of current that differ from base (what a profile stores)."""
+    out = {}
+    for key, value in current.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            sub = diff(base[key], value)
+            if sub:
+                out[key] = sub
+        elif base.get(key) != value:
+            out[key] = value
+    return out
+
+
+def gestures_path() -> pathlib.Path:
+    return path().parent / "gestures.ini"
+
+
+def load_gestures() -> dict[str, list[str]]:
+    """The user's key bindings: gestures.ini, [commands] command = gesture, gesture (or "none")."""
+    import configparser
+    parser = configparser.ConfigParser()
+    parser.optionxform = str
+    try:
+        parser.read(gestures_path(), encoding="utf-8")
+    except configparser.Error as e:
+        log.warning("ignoring %s: %s", gestures_path(), e)
+        return {}
+    if not parser.has_section("commands"):
+        return {}
+    return {cmd: [g.strip() for g in value.split(",") if g.strip() and g.strip() != "none"]
+            for cmd, value in parser.items("commands")}

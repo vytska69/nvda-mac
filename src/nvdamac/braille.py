@@ -10,6 +10,7 @@ import ctypes
 import ctypes.util
 import logging
 import os
+import threading
 from typing import Optional
 
 log = logging.getLogger(__name__)
@@ -17,8 +18,21 @@ log = logging.getLogger(__name__)
 PATHS = ("/opt/homebrew/lib/libbrlapi.dylib", "/usr/local/lib/libbrlapi.dylib", "/opt/local/lib/libbrlapi.dylib")
 
 
+# BrlAPI key codes (brlapi_keycodes.h, brl_cmds.h): commands are TYPE_CMD | block << 16 | argument.
+KEY_TYPE_MASK, KEY_TYPE_CMD = 0xE0000000, 0x20000000
+BLK_BASIC, BLK_ROUTE = 0, 1
+CMD_LNUP, CMD_LNDN, CMD_TOP, CMD_BOT, CMD_FWINLT, CMD_FWINRT = 1, 2, 9, 10, 23, 24
+
+
+def decode(code: int) -> tuple[int, int]:
+    """(block, argument) of a command key from the display; (-1, 0) for other keys."""
+    if code & KEY_TYPE_MASK != KEY_TYPE_CMD:
+        return -1, 0
+    return (code >> 16) & 0x1FFF, code & 0xFFFF
+
+
 class Display:
-    def __init__(self):
+    def __init__(self, on_key=None):
         path = next((p for p in PATHS if os.path.exists(p)), None) or ctypes.util.find_library("brlapi")
         if not path:
             raise RuntimeError("BrlAPI not found (install BRLTTY)")
@@ -32,21 +46,54 @@ class Display:
         size = (ctypes.c_uint(), ctypes.c_uint())
         self.lib.brlapi_getDisplaySize(ctypes.byref(size[0]), ctypes.byref(size[1]))
         self.width = size[0].value or 40
+        self.text, self.offset = "", 0
+        self.on_key = on_key            # (block, argument) -> None, called on the main thread
         log.info("braille display: %d cells", self.width)
+        if on_key is not None:
+            threading.Thread(target=self._read_keys, daemon=True).start()
 
     def show(self, text: str) -> None:
-        """Shows the start of a message, as NVDA's braille message (scrolling comes later)."""
-        cells = text[: self.width].encode("utf-8")
-        self.lib.brlapi_writeText(-1, cells)                  # BRLAPI_CURSOR_OFF
+        """Shows a message from its start; the display's keys scroll through the rest."""
+        self.text, self.offset = text, 0
+        self._write()
+
+    def _write(self) -> None:
+        self.lib.brlapi_writeText(-1, self.text[self.offset:self.offset + self.width].encode("utf-8"))
+
+    def scroll(self, step: int) -> bool:
+        new = self.offset + step * self.width
+        if new < 0 or new >= max(len(self.text), 1):
+            return False
+        self.offset = new
+        self._write()
+        return True
+
+    def _read_keys(self) -> None:
+        code = ctypes.c_uint64()
+        while True:
+            if self.lib.brlapi_readKey(1, ctypes.byref(code)) != 1:
+                return
+            block, argument = decode(code.value)
+            if block < 0:
+                continue
+            if block == BLK_BASIC and argument in (CMD_FWINLT, CMD_FWINRT):
+                self._main(lambda a=argument: self.scroll(1 if a == CMD_FWINRT else -1))
+            else:
+                self._main(lambda b=block, a=argument: self.on_key(b, a))
+
+    @staticmethod
+    def _main(func) -> None:
+        from PyObjCTools import AppHelper
+        AppHelper.callAfter(func)
 
     def close(self) -> None:
         self.lib.brlapi_leaveTtyMode()
         self.lib.brlapi_closeConnection()
 
 
-def connect() -> Optional[Display]:
+def connect(on_key=None) -> Optional[Display]:
     try:
-        return Display()
+        return Display(on_key)
     except Exception as e:
         log.info("no braille: %s", e)
         return None

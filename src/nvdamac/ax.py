@@ -28,10 +28,11 @@ def trusted(prompt: bool = True) -> bool:
 class Element:
     """One accessibility element (a window, button, text field, ...) of some application."""
 
-    __slots__ = ("ref",)
+    __slots__ = ("ref", "cache")
 
     def __init__(self, ref: Any):
         self.ref = ref
+        self.cache: Optional[dict] = None
 
     @classmethod
     def system_wide(cls) -> "Element":
@@ -48,7 +49,27 @@ class Element:
         return int(AS.CFHash(self.ref))
 
     # Attributes ---------------------------------------------------------------------------
+    def prefetch(self, attributes: tuple) -> None:
+        """Reads several attributes in one call (one IPC round trip instead of one per attribute):
+        browse mode does this for every node of a page."""
+        try:
+            err, values = AS.AXUIElementCopyMultipleAttributeValues(self.ref, list(attributes), 0, None)
+        except Exception:
+            return
+        if err != 0 or values is None:
+            return
+        cache = {}
+        for name, value in zip(attributes, values):
+            if value is None or _is_ax_error(value):
+                cache[name] = None
+            else:
+                cache[name] = _wrap(value)
+        self.cache = cache
+
     def get(self, attribute: str, default: Any = None) -> Any:
+        if self.cache is not None and attribute in self.cache:
+            value = self.cache[attribute]
+            return default if value is None else value
         err, value = AS.AXUIElementCopyAttributeValue(self.ref, attribute, None)
         if err != 0 or value is None:
             return default
@@ -123,6 +144,26 @@ class Element:
         text = self.parameterized("AXStringForRange", rng)
         return text if isinstance(text, str) else None
 
+    def formatting(self) -> Optional[dict]:
+        """Font, size, bold, italic, underline of the text at the caret (NVDA+F)."""
+        rng = self.get_range("AXSelectedTextRange")
+        if rng is None:
+            return None
+        param = AS.AXValueCreate(AS.kAXValueCFRangeType, AS.CFRangeMake(rng[0], 1))
+        text = self.parameterized("AXAttributedStringForRange", param)
+        if text is None or not hasattr(text, "attributesAtIndex_effectiveRange_") or text.length() == 0:
+            return None
+        attrs, _rng = text.attributesAtIndex_effectiveRange_(0, None)
+        font = attrs.get("AXFont") or {}
+        name = str(font.get("AXFontName", "") or "")
+        return {
+            "font": str(font.get("AXFontFamily", "") or name),
+            "size": float(font.get("AXFontSize", 0) or 0),
+            "bold": any(w in name for w in ("Bold", "Black", "Heavy", "Semibold")),
+            "italic": any(w in name for w in ("Italic", "Oblique")),
+            "underline": bool(attrs.get("AXUnderline")),
+        }
+
     def focus(self) -> bool:
         return self.set("AXFocused", True)
 
@@ -139,6 +180,15 @@ def _wrap(value: Any) -> Any:
     if isinstance(value, (list, tuple)) or type(value).__name__.startswith("__NSArray"):
         return [_wrap(v) for v in value]
     return value
+
+
+def _is_ax_error(value: Any) -> bool:
+    """Multiple-attribute reads return an AXValue of type kAXValueAXErrorType for missing ones."""
+    try:
+        return AS.CFGetTypeID(value) == AS.AXValueGetTypeID() and \
+            AS.AXValueGetType(value) == AS.kAXValueAXErrorType
+    except Exception:
+        return False
 
 
 def _is_element(value: Any) -> bool:

@@ -19,6 +19,10 @@ from .presentation import (LANDMARKS, container_entry_text, container_exit_text,
                            value_text)
 
 MAX_NODES = 8000
+# Read together for every node when the page is flattened.
+PREFETCH = ("AXRole", "AXSubrole", "AXValue", "AXTitle", "AXDescription", "AXChildren", "AXVisited",
+            "AXEnabled", "AXRoleDescription", "AXTitleUIElement", "AXSelected", "AXExpanded", "AXRequired",
+            "AXValueDescription", "AXHelp")
 
 CONTAINER_ROLES = ("AXList", "AXTable", "AXGrid", "AXOutline")
 CONTROL_ROLES = ("AXButton", "AXCheckBox", "AXRadioButton", "AXTextField", "AXTextArea", "AXComboBox",
@@ -198,6 +202,8 @@ class _Builder:
         self.count += 1
         if self.count > self.max_nodes:
             return
+        if hasattr(node, "prefetch"):
+            node.prefetch(PREFETCH)
         role, subrole = node.role, node.subrole
         if role == "AXStaticText":
             value = str(node.get("AXValue", "") or "")

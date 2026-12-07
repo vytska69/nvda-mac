@@ -84,7 +84,13 @@ top (say all), as NVDA does.
 | NVDA+Up arrow | current line |
 | NVDA+Tab | current focus |
 | NVDA+T | window title |
-| NVDA+F12 | time |
+| NVDA+F12 | time; twice: date |
+| NVDA+F | formatting at the caret (font, size, bold, italic, underline) |
+| NVDA+C | clipboard text |
+| NVDA+Shift+B | battery |
+| NVDA+1 | input help: keys are named, not run |
+| NVDA+4 | speak command keys on / off |
+| NVDA+Shift+Z / NVDA+Shift+S | sleep mode: NVDA ignores the app (on / off) |
 | NVDA+S | speech on / off |
 | NVDA+P | punctuation level |
 | NVDA+2 | speak typed characters on / off |
@@ -92,6 +98,7 @@ top (say all), as NVDA does.
 | NVDA+U / I / O | review cursor: previous / current / next line of the navigator object |
 | NVDA+J / K / L | review cursor: previous / current / next word |
 | NVDA+Comma / Period / Slash | review cursor: previous / current / next character; Period twice: its description ("Alfa") |
+| NVDA+PageUp / PageDown | review mode: object, document, screen (flat review of the whole window) |
 | NVDA+R | recognise text (OCR) in the navigator object or its window; read the result with the arrows, Escape closes |
 | NVDA+M | mouse tracking on / off |
 | NVDA+N | NVDA menu: settings (language, voice, rate, punctuation, typing echo, mouse tracking, say all on load), installed add-ons, the Add-on Store, save, exit. Up/Down, Left/Right to change, Enter, Escape |
@@ -125,7 +132,23 @@ macOS asks for **Screen Recording** permission the first time.
 ### Braille
 
 Braille goes through [BRLTTY](https://brltty.app), which drives the displays on macOS: with BRLTTY
-running (`libbrlapi`), NVDA for Mac shows what it says on the display.
+running (`libbrlapi`), NVDA for Mac shows what it says on the display. The display's panning keys
+scroll long messages, the line keys move the review cursor by line, top / bottom go to the start and
+end, and routing keys move the caret (or click) at that cell.
+
+### Configuration profiles and gestures
+
+Settings live in `~/Library/Application Support/nvda-mac/nvda.json`. NVDA+N › Configuration
+profiles creates a profile for the current app; it switches on when that app becomes active and
+only stores what differs from the normal configuration (`profiles/<name>.json`).
+
+Keys can be remapped in `gestures.ini` (NVDA's format) next to it:
+
+```ini
+[commands]
+say_all = kb:NVDA+shift+a
+report_battery = kb:NVDA+b, kb:NVDA+shift+b
+```
 
 ### Add-ons
 

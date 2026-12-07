@@ -20,9 +20,12 @@
 "Mouse tracking on": "Lacak Tetikus aktif ",
 "NVDA started": "NVDA mulai ",
 "Punctuation/symbol &level:": "Tanda Baca /lambang &level:",
+"Sleep mode off": "Modus Tidur tidak aktif ",
+"Sleep mode on": "Modus Tidur aktif ",
 "Type the text you wish to find": "Ketikan teks yang ingin ditemukan ",
 "application": "aplikasi",
 "blank": "kosong",
+"bold": "cetak tebal",
 "button": "tombol",
 "column": "kolom",
 "column %s": "kolom %s",
@@ -51,6 +54,7 @@
 "text": "teks",
 "text \"%s\" not found": "teks \"%s\" tidak ditemukan",
 "unavailable": "tidak tersedia",
+"underlined": "di garis bawahi",
 "window": "jendela "
 },
 "plural": "0"

@@ -4,10 +4,12 @@
 "&Rate": "&ፍጥነት",
 "&Voice": "&ድምፅ",
 "Elements List": "የኣባላት ዝርዝር",
+"No formatting information": "የቀረጻ መለእክት የለም",
 "No next": "ቅጣይ የለም",
 "No previous": "ያለፈ የለም",
 "Not in a table cell": "የሰንጠረዥ ህዋስ ላይ የለም",
 "Refreshed": "ታድሳል",
+"There is no text on the clipboard": "በቅንጥብጥብ ሰሌዳው ጽሁፍ የለም",
 "application": "ተግባር",
 "blank": "ባዶ",
 "block quote": "የታገደ ጥቅስ",
@@ -26,6 +28,7 @@
 "graphic": "ንድፋዊ",
 "grouping": "በቡዱን",
 "heading": "ርእስ",
+"italic": "ሰያፍ ጽሁፍ",
 "link": "አገናኝ",
 "list": "ዝርዝር",
 "list item": "የዝርዝር ዓይነት",
@@ -91,6 +94,7 @@
 "tool tip": "የመሳርያ ጠቃሚ ነገር",
 "tree view": "የዛፍ እይታ",
 "tree view item": "የዛፍ ዓይነተ ትይታ",
+"underlined": "ከግርጌ አስምር",
 "window": "መስኮት"
 },
 "plural": "(n > 1)"

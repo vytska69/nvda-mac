@@ -171,6 +171,21 @@ def run(reader, use_keyboard=True):
             raise ValueError("no position on screen")
         return ocr.recognize(frame)
     reader.ocr_recognize = recognize
+
+    def clipboard_text():
+        from AppKit import NSPasteboard, NSPasteboardTypeString
+        return NSPasteboard.generalPasteboard().stringForType_(NSPasteboardTypeString)
+
+    def battery_status():
+        import re
+        import subprocess
+        out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
+        m = re.search(r"(\d+)%", out)
+        if not m:
+            return None
+        return int(m.group(1)), "AC Power" in out
+    reader.clipboard_text = clipboard_text
+    reader.battery_status = battery_status
     reader.run_async = addonstore._thread_then_main
     apps.start()
     try:

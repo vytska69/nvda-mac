@@ -13,7 +13,7 @@ from typing import Any, Callable, Optional
 from . import browsemode, symbols
 from .browsemode import Buffer, QUICK_NAV, is_focus_mode_element, web_area_of
 from .modes import Action, ElementsList, Find, Menu, Setting, _label
-from .i18n import _, pgettext
+from .i18n import _, ngettext, pgettext
 from .presentation import descendant_text, name_text, object_speech
 from .textreview import caret_speech
 
@@ -56,7 +56,17 @@ GLOBAL_GESTURES = {
     "nvda+u": "review_previous_line", "nvda+i": "review_current_line", "nvda+o": "review_next_line",
     "nvda+j": "review_previous_word", "nvda+k": "review_current_word", "nvda+l": "review_next_word",
     "nvda+comma": "review_previous_character", "nvda+slash": "review_next_character",
+    "nvda+pageUp": "review_mode_previous", "nvda+pageDown": "review_mode_next",
+    "nvda+f": "report_formatting",
+    "nvda+c": "report_clipboard",
+    "nvda+shift+b": "report_battery",
+    "nvda+1": "toggle_input_help",
+    "nvda+4": "toggle_command_keys",
+    "nvda+shift+z": "toggle_sleep_mode",
+    "nvda+shift+s": "toggle_sleep_mode",
 }
+
+REVIEW_MODES = ("object", "document", "screen")
 
 # Browse mode keys, no NVDA key: arrows read the page as in NVDA on Windows.
 BROWSE_GESTURES = {
@@ -86,7 +96,15 @@ def _translate_all() -> None:
     pgettext("symbolLevel", "none"); pgettext("symbolLevel", "some"); pgettext("symbolLevel", "most")
     pgettext("symbolLevel", "all"); _("Mouse tracking on"); _("Mouse tracking off")
     _("Speak typed words {mode}"); _("cap %s"); _("Configuration saved"); _("Recognizing")
-    _("Add-on Store"); pgettext("addonStore", "Installed add-ons")
+    _("Add-on Store"); pgettext("addonStore", "Installed add-ons"); _("Object review")
+    _("Document review"); _("Screen review"); _("No formatting information"); _("bold"); _("italic")
+    _("underlined"); _("There is no text on the clipboard"); _("No system battery"); _("Plugged in")
+    _("Unplugged"); _("input help on. Press {gestureKeys} again to turn it off."); _("input help off")
+    _("speak command keys on"); _("speak command keys off"); _("Sleep mode on"); _("Sleep mode off")
+    _("(normal configuration)"); _("Configuration profiles"); _("&New")
+    ngettext("The clipboard contains a large amount of text. It is %s character long",
+             "The clipboard contains a large amount of text. It is %s characters long", 2)
+    ngettext("%d percent", "%d percent", 2)
 
 
 class ScreenReader:
@@ -119,6 +137,13 @@ class ScreenReader:
         self.app_gestures: dict = {}     # app name -> {gesture: callable}
         self.ocr_recognize = None        # (element) -> lines; set by macos.run
         self.run_async = None            # (work, then); set by macos.run
+        self.review_mode = "object"
+        self.input_help = False
+        self.sleeping_apps: set = set()
+        self.base_conf = self.conf       # the normal configuration; self.conf may have a profile on top
+        self.profile: Optional[str] = None
+        self._last_time_report = 0.0
+        self._apply_user_gestures()
 
     # Helpers ------------------------------------------------------------------------------------
     @property
@@ -138,7 +163,7 @@ class ScreenReader:
 
     # Events -------------------------------------------------------------------------------------
     def focus_changed(self, element: Any) -> None:
-        if element is None:
+        if element is None or self.app_name in self.sleeping_apps:
             return
         self.focus = self.navigator = element
         self.review = None
@@ -191,6 +216,8 @@ class ScreenReader:
 
     def value_changed(self, element: Any) -> None:
         """Value changes of the focused object only (sliders, progress bars); text is caret-driven."""
+        if self.app_name in self.sleeping_apps:
+            return
         if self.focus is not None and element == self.focus and element.role not in TEXT_ROLES:
             value = element.get("AXValueDescription") or element.get("AXValue")
             if value is not None:
@@ -198,6 +225,8 @@ class ScreenReader:
 
     def selection_changed(self, element: Any) -> None:
         """The caret or selection moved in a text field: read it as NVDA would for the key."""
+        if self.app_name in self.sleeping_apps:
+            return
         if self.focus is None or not element == self.focus or self.browse_mode:
             return
         new = element.get_range("AXSelectedTextRange")
@@ -219,6 +248,9 @@ class ScreenReader:
 
     def app_activated(self, app: Any, name: str, module: str = "") -> None:
         self.app_name = (module or name).lower()
+        if self.app_name in self.sleeping_apps:
+            return
+        self._activate_profile(self.base_conf.get("profileTriggers", {}).get(self.app_name))
         self.say(name)
 
     # Keys -----------------------------------------------------------------------------------------
@@ -228,6 +260,14 @@ class ScreenReader:
         if gesture == "control":
             self.speech.cancel()
             return False
+        command = self.gestures.get(gesture)
+        if self.app_name in self.sleeping_apps and command != "toggle_sleep_mode":
+            return False
+        if self.input_help and command != "toggle_input_help":
+            self.say(f"{gesture.replace('+', ' ')} {self._describe(command)}" if command else gesture.replace("+", " "))
+            return bool(command) or "nvda" in gesture
+        if self.conf["keyboard"]["speakCommandKeys"] and not char and "+" in gesture:
+            self.say(gesture.replace("+", " "))
         if self.modal is not None:
             used = self.modal.handle(gesture, char)
             if self.modal.closed:
@@ -407,7 +447,11 @@ class ScreenReader:
             self.on_quit()
 
     def cmd_report_time(self):
-        self.say(time.strftime("%H:%M"))
+        """NVDA+F12: the time; twice quickly, the date."""
+        now = time.monotonic()
+        twice = now - self._last_time_report < 0.5
+        self._last_time_report = 0.0 if twice else now
+        self.say(time.strftime("%A, %Y-%m-%d") if twice else time.strftime("%H:%M"))
 
     def cmd_say_all(self):
         if self.browse_mode:
@@ -602,18 +646,26 @@ class ScreenReader:
                     flag("mouse", "enableMouseTracking"), on_off),
             Setting(_label("Automatic &Say All on page load"), [True, False],
                     conf["virtualBuffers"]["autoSayAllOnPageLoad"], flag("virtualBuffers", "autoSayAllOnPageLoad"), on_off),
+            Action(_("Configuration profiles"), self._open_profiles),
             Action(pgettext("addonStore", "Installed add-ons"), self._open_installed),
             Action(_("Add-on Store"), self._open_store),
-            Action(_label("&Save configuration"), lambda: (self.save_config(), self.say(_("Configuration saved")))),
+            Action(_label("&Save configuration"), lambda: (self.save_settings(), self.say(_("Configuration saved")))),
             Action(_label("E&xit"), self.cmd_quit),
         ]
         self.modal = Menu(self.say, items)
 
     # Review cursor and OCR --------------------------------------------------------------------------
     def _review(self):
-        from .review import Review, object_text
+        from .review import Review, object_text, screen_text
         if self.review is None:
-            if self.browse_mode:
+            if self.review_mode == "screen":
+                window = None
+                if self.focus is not None:
+                    window = self.focus.get("AXWindow") or self.focus.get("AXTopLevelUIElement")
+                self.review = Review(screen_text(window) if window is not None else "")
+            elif self.review_mode == "document" and self.buffer is not None:
+                self.review = Review(self.buffer.text, self.buffer.caret)
+            elif self.browse_mode:
                 self.review = Review(self.buffer.text, self.buffer.caret)
             elif self.navigator is not None:
                 self.review = Review(object_text(self.navigator))
@@ -668,6 +720,134 @@ class ScreenReader:
         self.buffer = Buffer(None, doc)
         self.focus_mode, self.virtual_document = False, True
         self.say(self.buffer.line())
+
+    # Profiles and key bindings ----------------------------------------------------------------
+    def _activate_profile(self, name: Optional[str], announce: bool = False) -> None:
+        from . import config
+        if name == self.profile:
+            return
+        self.profile = name
+        self.conf = config.apply_profile(self.base_conf, name) if name else self.base_conf
+        self.speech.symbol_level = self.conf["speech"]["symbolLevel"]
+        if announce:
+            self.say(name or _("(normal configuration)").strip("()"))
+
+    def save_settings(self) -> None:
+        from . import config
+        if self.profile:
+            config.save_profile(self.profile, config.diff(self.base_conf, self.conf))
+        else:
+            self.save_config()
+
+    def _apply_user_gestures(self) -> None:
+        from . import config
+        for command, gestures in config.load_gestures().items():
+            if not hasattr(self, "cmd_" + command):
+                log.warning("gestures.ini: no command %s", command)
+                continue
+            for g in [g for g, c in self.gestures.items() if c == command]:
+                del self.gestures[g]
+            from .addons import gesture_name
+            for g in gestures:
+                self.gestures[gesture_name(g)] = command
+
+    def _describe(self, command: Optional[str]) -> str:
+        return (command or "").replace("_", " ")
+
+    def _open_profiles(self):
+        from . import config
+        names = [None] + config.profile_names()
+        items = [Action(n or _("(normal configuration)").strip("()"), lambda n=n: self._activate_profile(n, announce=True))
+                 for n in names]
+        if self.app_name:
+            def create():
+                config.save_profile(self.app_name, {})
+                self.base_conf.setdefault("profileTriggers", {})[self.app_name] = self.app_name
+                self.save_config()
+                self._activate_profile(self.app_name, announce=True)
+            items.append(Action(f"{_label('&New')} {self.app_name}", create))
+        self.modal = Menu(self.say, items)
+
+    # More global commands -------------------------------------------------------------------------
+    def cmd_review_mode_next(self): self._review_mode(1)
+    def cmd_review_mode_previous(self): self._review_mode(-1)
+
+    def _review_mode(self, step: int):
+        i = REVIEW_MODES.index(self.review_mode)
+        self.review_mode = REVIEW_MODES[max(0, min(len(REVIEW_MODES) - 1, i + step))]
+        self.review = None
+        self.say({"object": _("Object review"), "document": _("Document review"),
+                  "screen": _("Screen review")}[self.review_mode])
+
+    def cmd_report_formatting(self):
+        focus = self.focus
+        info = None
+        if focus is not None and focus.role in TEXT_ROLES and hasattr(focus, "formatting"):
+            info = focus.formatting()
+        if not info:
+            self.say(_("No formatting information"))
+            return
+        parts = [info.get("font", ""), f"{info['size']:g} pt" if info.get("size") else ""]
+        parts += [_("bold") if info.get("bold") else "", _("italic") if info.get("italic") else "",
+                  _("underlined") if info.get("underline") else ""]
+        self.say(" ".join(p for p in parts if p))
+
+    def cmd_report_clipboard(self):
+        text = self.clipboard_text() if hasattr(self, "clipboard_text") and self.clipboard_text else None
+        if not text:
+            self.say(_("There is no text on the clipboard"))
+        elif len(text) > 1024:
+            self.say(ngettext("The clipboard contains a large amount of text. It is %s character long",
+                              "The clipboard contains a large amount of text. It is %s characters long",
+                              len(text)) % len(text))
+        else:
+            self.say(text)
+
+    clipboard_text: Optional[Callable[[], Optional[str]]] = None
+    battery_status: Optional[Callable[[], Optional[tuple]]] = None
+
+    def cmd_report_battery(self):
+        status = self.battery_status() if self.battery_status else None
+        if status is None:
+            self.say(_("No system battery"))
+            return
+        percent, plugged = status
+        self.say(f"{ngettext('%d percent', '%d percent', percent) % percent} "
+                 f"{_('Plugged in') if plugged else _('Unplugged')}")
+
+    def cmd_toggle_input_help(self):
+        self.input_help = not self.input_help
+        self.say(_("input help on. Press {gestureKeys} again to turn it off.").format(gestureKeys="NVDA+1")
+                 if self.input_help else _("input help off"))
+
+    def cmd_toggle_command_keys(self):
+        on = not self.conf["keyboard"]["speakCommandKeys"]
+        self.conf["keyboard"]["speakCommandKeys"] = on
+        self.say(_("speak command keys on") if on else _("speak command keys off"))
+
+    def cmd_toggle_sleep_mode(self):
+        if self.app_name in self.sleeping_apps:
+            self.sleeping_apps.discard(self.app_name)
+            self.say(_("Sleep mode off"))
+        else:
+            self.say(_("Sleep mode on"))
+            self.sleeping_apps.add(self.app_name)
+
+    def braille_key(self, block: int, argument: int) -> None:
+        """A key on the braille display (scrolling is the display's own): lines and routing keys."""
+        from . import braille
+        if block == braille.BLK_BASIC:
+            command = {braille.CMD_LNUP: "previous_line", braille.CMD_LNDN: "next_line",
+                       braille.CMD_TOP: "top", braille.CMD_BOT: "bottom"}.get(argument)
+            if command and self.browse_mode:
+                getattr(self, "browse_" + command)()
+            elif command in ("previous_line", "next_line"):
+                self.handle_key("upArrow" if command == "previous_line" else "downArrow")
+        elif block == braille.BLK_ROUTE and self.browse_mode and self.braille is not None:
+            # Routing key: the caret to that cell's character, and activate what is there.
+            line_start = self.buffer.starts[self.buffer.index]
+            self.buffer.caret = min(line_start + self.braille.offset + argument, len(self.buffer.text) - 1)
+            self.browse_activate()
 
     def _open_store(self):
         from . import addonstore, i18n

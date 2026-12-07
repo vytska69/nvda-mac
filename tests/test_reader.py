@@ -432,3 +432,98 @@ def test_app_modules(tmp_path, monkeypatch):
     assert not r.handle_key("nvda+shift+x")
     r.app_activated(None, "Mail", "Mail")
     assert r.handle_key("nvda+shift+x") and speech.spoken[-1] == "in Mail"
+
+
+def test_profiles_and_gestures_ini(tmp_path, monkeypatch):
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    config.save_profile("safari", {"speech": {"symbolLevel": "all"}})
+    (tmp_path / "gestures.ini").write_text("[commands]\nreport_time = nvda+shift+t\nquit = none\n")
+    r, speech = reader()
+    r.base_conf["profileTriggers"] = {"safari": "safari"}
+    r.app_activated(None, "Safari", "Safari")
+    assert r.conf["speech"]["symbolLevel"] == "all" and speech.symbol_level == "all"
+    r.app_activated(None, "Mail", "Mail")
+    assert r.conf["speech"]["symbolLevel"] == "some"
+    r._apply_user_gestures()
+    assert r.gestures.get("nvda+shift+t") == "report_time" and "nvda+f12" not in r.gestures
+    assert "nvda+q" not in r.gestures
+    assert config.diff({"a": {"b": 1, "c": 2}}, {"a": {"b": 1, "c": 3}}) == {"a": {"c": 3}}
+
+
+def test_input_help_sleep_and_command_keys():
+    r, speech = reader()
+    r.app_activated(None, "TextEdit", "TextEdit")
+    r.handle_key("nvda+1")
+    assert speech.spoken[-1].startswith("input help on")
+    assert r.handle_key("nvda+t") and speech.spoken[-1] == "nvda t report title"
+    r.handle_key("nvda+1")
+    assert speech.spoken[-1] == "input help off"
+    r.handle_key("nvda+shift+z")
+    assert speech.spoken[-1] == "Sleep mode on"
+    r.focus_changed(Fake("AXButton", AXTitle="Hidden"))
+    assert not r.handle_key("nvda+t") and speech.spoken[-1] == "Sleep mode on"
+    r.handle_key("nvda+shift+z")
+    assert speech.spoken[-1] == "Sleep mode off"
+    r.handle_key("nvda+4")
+    r.handle_key("command+s")
+    assert speech.spoken[-1] == "command s"
+
+
+def test_formatting_clipboard_battery_review_modes():
+    r, speech = reader()
+    field = Fake("AXTextField", AXDescription="Doc", AXValue="hello")
+    field.formatting = lambda: {"font": "Helvetica", "size": 12.0, "bold": True, "italic": False, "underline": True}
+    r.focus_changed(field)
+    r.handle_key("nvda+f")
+    assert speech.spoken[-1] == "Helvetica 12 pt bold underlined"
+    r.clipboard_text = lambda: "copied text"
+    r.handle_key("nvda+c")
+    assert speech.spoken[-1] == "copied text"
+    r.clipboard_text = lambda: None
+    r.handle_key("nvda+c")
+    assert speech.spoken[-1] == "There is no text on the clipboard"
+    r.battery_status = lambda: (80, True)
+    r.handle_key("nvda+shift+b")
+    assert speech.spoken[-1] == "80 percent Plugged in"
+    window = Fake("AXWindow", [Fake("AXGroup", [text("Status: ready")]), field], AXTitle="Editor")
+    field.attrs["AXWindow"] = window
+    r.handle_key("nvda+pageDown")
+    r.handle_key("nvda+pageDown")
+    assert speech.spoken[-1] == "Screen review"
+    r.handle_key("nvda+i")
+    assert speech.spoken[-1] == "Status: ready"
+    r.handle_key("nvda+o")
+    assert speech.spoken[-1] == "hello"
+
+
+def test_braille_keys():
+    from nvdamac import braille
+    assert braille.decode(0x20000000 | braille.CMD_FWINRT) == (braille.BLK_BASIC, braille.CMD_FWINRT)
+    assert braille.decode(0x20000000 | (braille.BLK_ROUTE << 16) | 5) == (braille.BLK_ROUTE, 5)
+    assert braille.decode(0x41) == (-1, 0)
+
+    class FakeDisplay:
+        offset = 0
+        shown = []
+
+        def show(self, text):
+            self.shown.append(text)
+    r, speech = reader()
+    r.braille = FakeDisplay()
+    root = page()
+    r.focus_changed(root)
+    r.braille_key(braille.BLK_BASIC, braille.CMD_LNDN)
+    assert speech.spoken[-1] == "First paragraph." and r.braille.shown[-1] == "First paragraph."
+    r.handle_key("b")
+    r.braille_key(braille.BLK_ROUTE, 0)
+    assert root.attrs["AXChildren"][4].pressed == 1
+
+
+def test_gestures_ini_remaps(tmp_path, monkeypatch):
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "gestures.ini").write_text("[commands]\nreport_time = kb:NVDA+shift+t\n")
+    from nvdamac.core import ScreenReader
+    from nvdamac.speech import LogSpeech
+    reader = ScreenReader(LogSpeech())
+    assert reader.gestures.get("nvda+shift+t") == "report_time"
+    assert "nvda+f12" not in reader.gestures

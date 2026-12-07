@@ -21,6 +21,33 @@ def object_text(element: Any) -> str:
     return join((name_text(element), descendant_text(element, limit=20000)))
 
 
+def screen_text(window: Any, limit: int = 200000) -> str:
+    """Screen review: the text of a whole window, one element per line (static text, field values,
+    control names), in tree order."""
+    lines: list[str] = []
+    size = 0
+
+    def walk(node: Any, depth: int) -> None:
+        nonlocal size
+        if depth > 40 or size > limit:
+            return
+        role = node.role
+        text = ""
+        if role == "AXStaticText" or role in ("AXTextField", "AXTextArea", "AXComboBox"):
+            text = str(node.get("AXValue", "") or "")
+        elif role in ("AXButton", "AXCheckBox", "AXRadioButton", "AXMenuButton", "AXPopUpButton", "AXLink"):
+            text = name_text(node)
+        if text.strip():
+            lines.append(text.strip())
+            size += len(text)
+        if role not in ("AXTextField", "AXTextArea", "AXLink", "AXButton"):
+            for child in node.get("AXChildren") or []:
+                walk(child, depth + 1)
+
+    walk(window, 0)
+    return "\n".join(lines)
+
+
 class Review:
     def __init__(self, text: str, pos: int = 0):
         self.text = text or ""

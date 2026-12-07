@@ -75,7 +75,7 @@ def main(argv=None) -> int:
     reader.save_config = lambda: config.save(conf)
     if conf["braille"]["enabled"]:
         from . import braille
-        reader.braille = braille.connect()
+        reader.braille = braille.connect(reader.braille_key)
     from . import addons
     addons.load(reader)
     logging.getLogger(__name__).info("NVDA for Mac %s, language %s", __version__, lang)
