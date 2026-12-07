@@ -61,7 +61,23 @@ while IFS= read -r -d '' binary; do
     install_name_tool -add_rpath /usr/lib/swift "$binary" || echo "rpath not added: $binary"
   fi
 done < <(find "$app/Contents" -type f \( -name "*.so" -o -name "*.dylib" \) -print0)
-codesign --force --deep --sign - "$app"
+# Signing. With a Developer ID (SIGN_IDENTITY, set by the release workflow from the repository's
+# secrets) every library and program inside is signed with the hardened runtime, then the app: macOS
+# then knows each new version as the same app, so its permissions stay, and it can be notarised.
+# Without one the app is signed ad hoc (each version is a new app to macOS).
+identity=${SIGN_IDENTITY:-}
+if [ -n "$identity" ]; then
+  entitlements="$here/tools/entitlements.plist"
+  while IFS= read -r -d '' binary; do
+    if file -b "$binary" | grep -q "Mach-O"; then
+      codesign --force --timestamp --options runtime --entitlements "$entitlements" --sign "$identity" "$binary"
+    fi
+  done < <(find "$app/Contents" -type f ! -path "*/Contents/MacOS/$name" -print0)
+  codesign --force --timestamp --options runtime --entitlements "$entitlements" --sign "$identity" "$app"
+  codesign --verify --strict --deep --verbose=2 "$app"
+else
+  codesign --force --deep --sign - "$app"
+fi
 
 # The app checks itself before it is packed: its parts load, and it really starts.
 "$app/Contents/MacOS/$name" --self-test
@@ -86,6 +102,21 @@ echo "--- app log"; cat "$log_file" || true; echo "---"
 grep -q "NVDA for Mac is running\|waiting for the" "$log_file"
 if grep -q "Traceback\|could not start" "$log_file"; then echo "the app failed to start"; exit 1; fi
 
+# Notarisation (Developer ID and the Apple ID secrets): Apple checks the app, and the ticket is
+# stapled to it, so it opens with no warning, also offline.
+notarize() {
+  xcrun notarytool submit "$1" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+    --password "$APPLE_APP_PASSWORD" --wait --timeout 30m
+}
+if [ -n "$identity" ] && [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+  ditto -c -k --keepParent "$app" build/notarize.zip
+  notarize build/notarize.zip
+  xcrun stapler staple "$app"
+  notarized=1
+else
+  notarized=
+fi
+
 # .dmg: the app and a link to Applications.
 dmg_stage=build/dmg
 mkdir -p "$dmg_stage"
@@ -99,8 +130,23 @@ for attempt in 1 2 3 4 5; do
   sleep $((attempt * 5))
 done
 
-# .pkg: installs the app into /Applications.
-pkgbuild --component "$app" --install-location /Applications --identifier org.nvdamac.screenreader \
-  --version "$version" "dist/NVDA-for-Mac-$version-$arch.pkg"
+if [ -n "$identity" ]; then
+  codesign --force --timestamp --sign "$identity" "dist/NVDA-for-Mac-$version-$arch.dmg"
+fi
+
+# .pkg: installs the app into /Applications (signed with a Developer ID Installer certificate when
+# the keychain has one, and then notarised too).
+pkg="dist/NVDA-for-Mac-$version-$arch.pkg"
+if [ -n "${INSTALLER_IDENTITY:-}" ]; then
+  pkgbuild --component "$app" --install-location /Applications --identifier org.nvdamac.screenreader \
+    --version "$version" --sign "$INSTALLER_IDENTITY" --timestamp "$pkg"
+  if [ -n "$notarized" ]; then
+    notarize "$pkg"
+    xcrun stapler staple "$pkg"
+  fi
+else
+  pkgbuild --component "$app" --install-location /Applications --identifier org.nvdamac.screenreader \
+    --version "$version" "$pkg"
+fi
 
 ls -la dist

@@ -19,6 +19,8 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
+    env:
+      HAS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,7 +30,36 @@ jobs:
         run: |
           brew install espeak-ng liblouis
           python -m pip install . pyinstaller
+      # The Developer ID certificate (an exported .p12, base64, in the MACOS_CERTIFICATE secret) goes
+      # into a keychain of its own for this build only. Without the secret the app is signed ad hoc.
+      - name: Signing certificate
+        if: env.HAS_CERTIFICATE == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(uuidgen)
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          printf '%s' "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/pkgbuild -T /usr/bin/productsign
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          app_id=$(security find-identity -v -p codesigning "$keychain" | grep "Developer ID Application" | head -1 | awk '{print $2}')
+          installer_id=$(security find-identity -v "$keychain" | grep "Developer ID Installer" | head -1 | awk '{print $2}')
+          if [ -z "$app_id" ]; then echo "no Developer ID Application certificate in MACOS_CERTIFICATE"; exit 1; fi
+          echo "SIGN_IDENTITY=$app_id" >> "$GITHUB_ENV"
+          if [ -n "$installer_id" ]; then echo "INSTALLER_IDENTITY=$installer_id" >> "$GITHUB_ENV"; fi
+          security find-identity -v "$keychain" | sed 's/(.*)/(...)/'
       - name: Build the installers
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: bash tools/build_installer.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -59,7 +90,7 @@ jobs:
           files=$(ls out/*.dmg out/*.pkg 2>/dev/null || true)
           if [ -z "$files" ]; then echo "no installers were built"; exit 1; fi
           notes="NVDA for Mac. Open the .dmg and drag the app to Applications, or run the .pkg.
-          The app is not notarised: the first time, Control-click it in Applications and choose Open.
+          If macOS says it cannot check the app (a build without the Developer ID), Control-click it in Applications and choose Open.
           Then allow it in System Settings > Privacy & Security > Accessibility and Input Monitoring.
           *-arm64: Apple silicon (M1 and later). *-x86_64: Intel Macs."
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
