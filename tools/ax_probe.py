@@ -31,6 +31,19 @@ def dump(element, depth=0, budget=[400]):
 def focus_report(label):
     focus = Element.system_wide().get("AXFocusedUIElement")
     print(f"--- after {label}: focus", line(focus, 0) if focus is not None else None)
+    if focus is not None and focus.role == "AXGroup":
+        print("    attrs:", focus.attribute_names())
+        print("    focused attr:", focus.get("AXFocused"), "parent:", line(focus.get("AXParent"), 0) if focus.get("AXParent") is not None else None)
+        budget = [40]
+
+        def walk(node, depth):
+            if budget[0] <= 0 or depth > 6:
+                return
+            budget[0] -= 1
+            print("    " + line(node, depth), "focused" if node.get("AXFocused") else "")
+            for child in node.get("AXChildren") or []:
+                walk(child, depth + 1)
+        walk(focus, 0)
     if focus is not None and focus.role in ("AXOutline", "AXTable", "AXList"):
         rows = focus.get("AXSelectedRows") or focus.get("AXSelectedChildren") or []
         print("    selected:", [line(r, 0) for r in rows[:1]])
