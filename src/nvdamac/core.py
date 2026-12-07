@@ -635,6 +635,12 @@ class ScreenReader:
             conf["speech"]["rate"] = rate
             self.speech.set_rate(rate)
 
+        def set_table(table):
+            from . import louis
+            conf["braille"]["translationTable"] = table
+            if self.braille is not None:
+                self.braille.table = louis.resolve(table, i18n.resolve(conf["general"]["language"]))
+
         def set_level(level):
             conf["speech"]["symbolLevel"] = self.speech.symbol_level = level
 
@@ -644,7 +650,7 @@ class ScreenReader:
             return apply
 
         on_off = lambda v: _("on") if v else _("off")  # noqa: E731
-        from . import synth
+        from . import louis, synth
         items = [
             Setting(_label("&Synthesizer:"), list(synth.SYNTHS), conf["speech"]["synth"], set_synth,
                     lambda v: synth.NAMES[v]),
@@ -664,6 +670,10 @@ class ScreenReader:
                     flag("mouse", "enableMouseTracking"), on_off),
             Setting(_label("Automatic &Say All on page load"), [True, False],
                     conf["virtualBuffers"]["autoSayAllOnPageLoad"], flag("virtualBuffers", "autoSayAllOnPageLoad"), on_off),
+            Setting(_label("&Output table:"), ["auto"] + [t["file"] for t in louis.tables()],
+                    conf["braille"]["translationTable"], set_table,
+                    lambda v: _("Automatic ({name})").format(name=_(louis.table_name(louis.default_table(
+                        i18n.resolve(conf["general"]["language"]))))) if v == "auto" else _(louis.table_name(v))),
             Action(_("Configuration profiles"), self._open_profiles),
             Action(pgettext("addonStore", "Installed add-ons"), self._open_installed),
             Action(_("Add-on Store"), self._open_store),
@@ -864,7 +874,7 @@ class ScreenReader:
         elif block == braille.BLK_ROUTE and self.browse_mode and self.braille is not None:
             # Routing key: the caret to that cell's character, and activate what is there.
             line_start = self.buffer.starts[self.buffer.index]
-            self.buffer.caret = min(line_start + self.braille.offset + argument, len(self.buffer.text) - 1)
+            self.buffer.caret = min(line_start + self.braille.source_index(argument), len(self.buffer.text) - 1)
             self.browse_activate()
 
     def _open_store(self):

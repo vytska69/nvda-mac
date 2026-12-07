@@ -144,6 +144,11 @@ running (`libbrlapi`), NVDA for Mac shows what it says on the display. The displ
 scroll long messages, the line keys move the review cursor by line, top / bottom go to the start and
 end, and routing keys move the caret (or click) at that cell.
 
+With liblouis (`brew install liblouis`) the text is translated as NVDA does, with any of NVDA's 222
+braille tables, contracted or not (NVDA+N › Output table; "Automatic" picks the table NVDA uses for
+the language, e.g. Lithuanian 6 dot, Unified English Braille grade 1). Routing keys follow the
+contractions back to the right character.
+
 ### Configuration profiles and gestures
 
 Settings live in `~/Library/Application Support/nvda-mac/nvda.json`. NVDA+N › Configuration

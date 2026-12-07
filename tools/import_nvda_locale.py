@@ -39,6 +39,9 @@ def used_messages():
                 found.add((args[0], args[1], ""))
             elif name == "ngettext" and len(args) >= 2 and args[0] and args[1]:
                 found.add(("", args[0], args[1]))
+    import json
+    for table in json.loads((PKG / "braille_tables.json").read_text(encoding="utf-8"))["tables"]:
+        found.add(("", table["name"], ""))          # braille table names, spoken in the settings
     return found
 
 

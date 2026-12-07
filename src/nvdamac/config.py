@@ -33,7 +33,7 @@ DEFAULTS = {
         "passThroughAudioIndication": False,
     },
     "mouse": {"enableMouseTracking": True},
-    "braille": {"enabled": True},
+    "braille": {"enabled": True, "translationTable": "auto"},   # a liblouis table, as NVDA
     "presentation": {"reportObjectDescriptions": True, "reportObjectPositionInformation": True},
 }
 

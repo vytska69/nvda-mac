@@ -8,7 +8,7 @@ live regions, the NVDA menu with settings, eSpeak NG, braille through BRLTTY, NV
 an app bundle, the review cursor, OCR (Vision), speech dictionaries, emoji names (CLDR), the
 Add-on Store, app modules, configuration profiles, gestures.ini, review modes (object, document,
 screen), formatting, clipboard and battery reports, input help, sleep mode, braille keys and routing,
-bulk attribute reads, NV Speech Player.
+bulk attribute reads, NV Speech Player, liblouis braille tables.
 
 Next, roughly in order:
 
@@ -18,7 +18,7 @@ Next, roughly in order:
    changes instead of rebuilding it; speed on big pages (one bulk read of the tree); NVDA's
    "screen layout" option; landmarks and regions in the elements list with nesting.
 3. **Speech.** Synthesiser choice in the menu, rate boost, say all by sentence.
-4. **Braille.** Contracted braille through liblouis tables, NVDA's own
+4. **Braille.** Braille input (typing on the display's keys through liblouis), NVDA's own
    display drivers for displays BRLTTY lacks.
 5. **Settings dialogs** as real windows, NVDA's input gestures dialog.
 6. **Add-ons**: more of NVDA's API (NVDAObjects overlay classes, event_ handlers), add-on updates.

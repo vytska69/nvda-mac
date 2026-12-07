@@ -47,6 +47,8 @@ class Display:
         self.lib.brlapi_getDisplaySize(ctypes.byref(size[0]), ctypes.byref(size[1]))
         self.width = size[0].value or 40
         self.text, self.offset = "", 0
+        self.cells, self.positions = "", []
+        self.table: Optional[str] = None          # liblouis table; None: the text as it is (BRLTTY's table)
         self.on_key = on_key            # (block, argument) -> None, called on the main thread
         log.info("braille display: %d cells", self.width)
         if on_key is not None:
@@ -55,14 +57,22 @@ class Display:
     def show(self, text: str) -> None:
         """Shows a message from its start; the display's keys scroll through the rest."""
         self.text, self.offset = text, 0
+        self.cells, self.positions = translate(self.table, text)
         self._write()
 
     def _write(self) -> None:
-        self.lib.brlapi_writeText(-1, self.text[self.offset:self.offset + self.width].encode("utf-8"))
+        self.lib.brlapi_writeText(-1, self.cells[self.offset:self.offset + self.width].encode("utf-8"))
+
+    def source_index(self, cell: int) -> int:
+        """The text offset under a routing key."""
+        i = self.offset + cell
+        if not self.positions:
+            return i
+        return self.positions[min(i, len(self.positions) - 1)]
 
     def scroll(self, step: int) -> bool:
         new = self.offset + step * self.width
-        if new < 0 or new >= max(len(self.text), 1):
+        if new < 0 or new >= max(len(self.cells), 1):
             return False
         self.offset = new
         self._write()
@@ -89,6 +99,20 @@ class Display:
     def close(self) -> None:
         self.lib.brlapi_leaveTtyMode()
         self.lib.brlapi_closeConnection()
+
+
+def translate(table: Optional[str], text: str) -> tuple[str, list[int]]:
+    """Braille cells for text with a liblouis table (Unicode braille, which BRLTTY shows as dots), and
+    the text offset of each cell; without a table or liblouis, the text itself."""
+    if table:
+        from . import louis
+        lib = louis.get()
+        if lib is not None:
+            try:
+                return lib.translate(table, text)
+            except ValueError as e:
+                log.warning("%s", e)
+    return text, list(range(len(text)))
 
 
 def connect(on_key=None) -> Optional[Display]:

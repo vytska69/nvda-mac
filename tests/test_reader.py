@@ -510,6 +510,9 @@ def test_braille_keys():
 
         def show(self, text):
             self.shown.append(text)
+
+        def source_index(self, cell):
+            return self.offset + cell
     r, speech = reader()
     r.braille = FakeDisplay()
     root = page()
@@ -539,7 +542,9 @@ def test_nv_speech_player_renders_speech(tmp_path, monkeypatch):
     if not (find_library() or ctypes.util.find_library("espeak-ng")) or not (shutil.which("c++") or shutil.which("clang++")):
         pytest.skip("needs eSpeak NG and a C++ compiler")
     monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    import nvdamac.speechplayer as sp
     from nvdamac.speechplayer import SpeechPlayerSpeech
+    monkeypatch.setattr(sp, "_main", lambda func: func())      # no run loop in tests
     s = SpeechPlayerSpeech(output=False)
     started = []
     s.speak("Hello world.", started=lambda: started.append(True))
@@ -549,3 +554,14 @@ def test_nv_speech_player_renders_speech(tmp_path, monkeypatch):
         total += n
     assert total > 16000 * 0.3 and started == [True]
     assert [name for name, _ in SpeechPlayerSpeech.voices()] == ["Adam", "Benjamin", "Caleb", "David"]
+
+
+def test_liblouis_contracted_braille_and_routing_positions():
+    import pytest
+    from nvdamac import braille, louis
+    if louis.get() is None:
+        pytest.skip("needs liblouis")
+    assert louis.default_table("lt") == "lt-6dot.utb" and louis.resolve("lt.ctb", "en") == "lt-8dot.utb"
+    cells, positions = braille.translate("en-ueb-g2.ctb", "the knowledge")
+    assert cells == "\u282e\u2800\u2805" and positions == [0, 3, 4]
+    assert braille.translate(None, "abc") == ("abc", [0, 1, 2])

@@ -76,6 +76,9 @@ def main(argv=None) -> int:
     if conf["braille"]["enabled"]:
         from . import braille
         reader.braille = braille.connect(reader.braille_key)
+        if reader.braille is not None:
+            from . import louis
+            reader.braille.table = louis.resolve(conf["braille"]["translationTable"], lang)
     from . import addons
     addons.load(reader)
     logging.getLogger(__name__).info("NVDA for Mac %s, language %s", __version__, lang)
