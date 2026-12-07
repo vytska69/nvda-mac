@@ -9,6 +9,58 @@ from . import __version__, config, i18n
 
 
 def main(argv=None) -> int:
+    """Starts NVDA for Mac; anything that goes wrong is logged and spoken, never a silent exit."""
+    try:
+        return _main(argv)
+    except SystemExit:
+        raise
+    except BaseException as e:
+        logging.getLogger(__name__).exception("NVDA for Mac could not start")
+        _speak_failure(f"NVDA for Mac could not start: {e}. The log is in Library, Logs, nvda-mac.log.")
+        return 1
+
+
+def _speak_failure(text: str) -> None:
+    """Speaks with macOS's say command, which works even when NVDA's own speech does not."""
+    import subprocess
+    try:
+        subprocess.run(["say", text], check=False, timeout=60)
+    except Exception:
+        pass
+
+
+def _wait_for_accessibility(speech) -> None:
+    """Without the Accessibility permission NVDA for Mac can read nothing: it says so, opens the right
+    page of System Settings and waits, starting as soon as the switch is turned on."""
+    import time
+    from . import ax
+    from .macos import open_settings
+    message = i18n._("NVDA for Mac needs Accessibility permission. In the System Settings window that opened, "
+                     "turn on NVDA for Mac under Accessibility. NVDA starts as soon as it is allowed.")
+    open_settings("Privacy_Accessibility")
+    logging.getLogger(__name__).warning("waiting for the Accessibility permission")
+    last = 0.0
+    while not ax.trusted(prompt=False):
+        if time.monotonic() - last > 30:
+            last = time.monotonic()
+            try:
+                speech.speak(message)
+            except Exception:
+                _speak_failure(message)
+        _pump(1.0)
+
+
+def _pump(seconds: float) -> None:
+    """Lets speech run (AVSpeechSynthesizer needs the run loop) while waiting."""
+    try:
+        from Foundation import NSDate, NSRunLoop
+        NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(seconds))
+    except Exception:
+        import time
+        time.sleep(seconds)
+
+
+def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="nvdamac", description="NVDA for macOS: a screen reader")
     ap.add_argument("--language", help="NVDA language (lt, de, pt_BR, ...; auto = macOS's); saved")
     ap.add_argument("--synth", choices=("system", "espeak", "nvSpeechPlayer"), help="system voices, eSpeak NG or NV Speech Player; saved")
@@ -75,12 +127,10 @@ def main(argv=None) -> int:
     from . import ax
     from .core import ScreenReader
 
-    if not ax.trusted(prompt=True):
-        print("Allow this app (or your terminal) in System Settings > Privacy & Security > "
-              "Accessibility, then start nvdamac again.", file=sys.stderr)
-        return 1
-
     level = conf["speech"]["symbolLevel"]
+    if not ax.trusted(prompt=True):
+        _wait_for_accessibility(LogSpeech(level) if args.no_speech else Speech(conf["speech"]["voice"], conf["speech"]["rate"], level))
+
     speech = None
     if args.no_speech:
         speech = LogSpeech(level)

@@ -55,8 +55,22 @@ plutil -replace NSAppleEventsUsageDescription -string "NVDA for Mac reads the ap
 plutil -replace NSScreenCaptureUsageDescription -string "NVDA for Mac recognises text on the screen (OCR)." "$plist" 2>/dev/null || true
 codesign --force --deep --sign - "$app"
 
-# The app checks itself before it is packed.
+# The app checks itself before it is packed: its parts load, and it really starts.
 "$app/Contents/MacOS/$name" --self-test
+log_file="$HOME/Library/Logs/nvda-mac.log"
+rm -f "$log_file"
+NVDAMAC_CONFIG_DIR="$(mktemp -d)" "$app/Contents/MacOS/$name" --no-speech -v &
+pid=$!
+for _ in $(seq 1 40); do
+  if grep -q "NVDA for Mac is running\|waiting for the Accessibility permission\|could not start" "$log_file" 2>/dev/null; then break; fi
+  if ! kill -0 "$pid" 2>/dev/null; then break; fi
+  sleep 1
+done
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+echo "--- app log"; cat "$log_file" || true; echo "---"
+grep -q "NVDA for Mac is running\|waiting for the Accessibility permission" "$log_file"
+if grep -q "Traceback\|could not start" "$log_file"; then echo "the app failed to start"; exit 1; fi
 
 # .dmg: the app and a link to Applications.
 dmg_stage=build/dmg

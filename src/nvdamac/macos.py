@@ -13,6 +13,7 @@ from AppKit import NSObject, NSWorkspace
 from PyObjCTools import AppHelper
 
 from .ax import Element
+from .i18n import _
 
 log = logging.getLogger(__name__)
 
@@ -233,6 +234,13 @@ def text_at_point(element, x: float, y: float, unit: str):
         return None
 
 
+def open_settings(pane: str) -> None:
+    """Opens System Settings at a Privacy & Security pane (Privacy_Accessibility, Privacy_ListenEvent,
+    Privacy_ScreenCapture)."""
+    import subprocess
+    subprocess.run(["open", f"x-apple.systempreferences:com.apple.preference.security?{pane}"], check=False)
+
+
 def run(reader, use_keyboard=True):
     """Starts watching apps (and the keyboard) and runs until the quit command."""
     from .keyboard import CONTROL, COMMAND, OPTION, SHIFT, KeyboardTap
@@ -250,14 +258,40 @@ def run(reader, use_keyboard=True):
             caps = CapsLockKey()
         except Exception:
             log.exception("Caps Lock as the NVDA key")
-    tap = KeyboardTap(reader.handle_key, reader.speech.cancel, modifier or CONTROL | OPTION,
-                      caps_lock_key=F18_KEYCODE if caps is not None and caps.active else None,
-                      on_caps_double=toggle_caps_lock if caps is not None else None) if use_keyboard else None
     if caps is not None:
         import atexit
         import signal
         atexit.register(caps.restore)          # Caps Lock is Caps Lock again when NVDA for Mac stops
         signal.signal(signal.SIGTERM, lambda *_a: (caps.restore(), AppHelper.stopEventLoop()))
+    else:
+        import signal
+        signal.signal(signal.SIGTERM, lambda *_a: AppHelper.stopEventLoop())
+    holder = {"tap": None}
+
+    def make_tap(announce: bool) -> None:
+        """The keyboard needs Input Monitoring; until it is allowed NVDA for Mac speaks and keeps
+        trying, so the keys start working the moment the switch is turned on."""
+        try:
+            holder["tap"] = KeyboardTap(reader.handle_key, reader.speech.cancel, modifier or CONTROL | OPTION,
+                                        caps_lock_key=F18_KEYCODE if caps is not None and caps.active else None,
+                                        on_caps_double=toggle_caps_lock if caps is not None else None)
+            if not announce:
+                reader.say(_("Keyboard ready"))
+            log.info("keyboard tap ready")
+        except PermissionError as e:
+            log.warning("%s", e)
+            if announce:
+                try:
+                    import Quartz as Q
+                    Q.CGRequestListenEventAccess()
+                except Exception:
+                    pass
+                open_settings("Privacy_ListenEvent")
+                reader.say(_("NVDA for Mac needs Input Monitoring. In the System Settings window that opened, "
+                             "turn on NVDA for Mac under Input Monitoring."), interrupt=False)
+            AppHelper.callLater(3.0, lambda: make_tap(False))
+    if use_keyboard:
+        make_tap(True)
     from . import addonstore, ocr
 
     def recognize(element):
@@ -328,7 +362,8 @@ def run(reader, use_keyboard=True):
     except Exception:
         log.exception("no mouse tracking")
         mouse = None
+    log.info("NVDA for Mac is running")
     AppHelper.runConsoleEventLoop(installInterrupt=True)
     if caps is not None:
         caps.restore()
-    del tap, mouse
+    del holder, mouse
