@@ -22,6 +22,11 @@ from .settings import Button, CheckBox, Combo, Control, Edit, Panel, Slider, Tex
 
 log = logging.getLogger(__name__)
 
+
+def key(obj) -> int:
+    """A stable key for an Objective-C object (Python's id() of a proxy is not)."""
+    return objc.pyobjc_id(obj) if obj is not None else 0
+
 KEY_TAB, KEY_RETURN, KEY_ESCAPE, KEY_SPACE = 48, 36, 53, 49
 ARROW_STEPS = {125: 1, 124: 1, 126: -1, 123: -1, 121: 10, 116: -10, 115: -100000, 119: 100000}
 SLIDER_STEPS = {126: 1, 124: 1, 125: -1, 123: -1, 116: 10, 121: -10, 115: -100000, 119: 100000}
@@ -177,8 +182,8 @@ class Dialog:
             if name == "Cancel":
                 button.setKeyEquivalent_("\x1b")
             content.addSubview_(button)
-            self.views[id(button)] = f"{_(name) if name != 'Apply' else plain(_('&Apply'))} {_('button')}"
-            self.view_objs[id(button)] = button
+            self.views[key(button)] = f"{_(name) if name != 'Apply' else plain(_('&Apply'))} {_('button')}"
+            self.view_objs[key(button)] = button
             self.buttons.append(button)
             x -= 104
         self.show_panel(self.cat)
@@ -195,7 +200,7 @@ class Dialog:
         self.cat = index
         if self.panel_view is not None:
             for sub in list(self.panel_view.subviews()):
-                self.views.pop(id(sub), None)
+                self.views.pop(key(sub), None)
             self.panel_view.removeFromSuperview()
         panel = self.panels[index]
         rows = []
@@ -250,8 +255,8 @@ class Dialog:
                         view.setDelegate_(self.controller)
                 view.setAccessibilityLabel_(label_text)
             doc.addSubview_(view)
-            self.views[id(view)] = control
-            self.view_objs[id(view)] = view
+            self.views[key(view)] = control
+            self.view_objs[key(view)] = view
             y -= row_h
         scroll = AppKit.NSScrollView.alloc().initWithFrame_(frame)
         scroll.setHasVerticalScroller_(True)
@@ -323,7 +328,7 @@ class Dialog:
             view.setDoubleValue_(float(control.get() or 0))
 
     def control_changed(self, sender) -> None:
-        control = self.views.get(id(sender))
+        control = self.views.get(key(sender))
         if control is None:
             return
         try:
@@ -351,7 +356,7 @@ class Dialog:
             log.exception("setting %s", control.label)
 
     def text_changed(self, field) -> None:
-        control = self.views.get(id(field))
+        control = self.views.get(key(field))
         if isinstance(control, Edit):
             control.remember()
             control.set(str(field.stringValue()))
@@ -408,7 +413,7 @@ class Dialog:
             view = view.delegate()
         if self.table is not None and view == self.table:
             return f"{plain(_('&Categories:'))} {_('list')} {self.category_text()}"
-        thing = self.views.get(id(view))
+        thing = self.views.get(key(view))
         if isinstance(thing, Control):
             return thing.spoken()
         if isinstance(thing, str):
@@ -417,7 +422,7 @@ class Dialog:
 
     def focus_moved(self) -> None:
         view = self.window.firstResponder()
-        key = id(view.delegate()) if isinstance(view, AppKit.NSTextView) and view.isFieldEditor() else id(view)
+        key = key(view.delegate()) if isinstance(view, AppKit.NSTextView) and view.isFieldEditor() else key(view)
         if key == self.last_focus:
             return
         self.last_focus = key
@@ -440,13 +445,13 @@ class Dialog:
         first = self.table if self.table is not None else self._first_control()
         if first is not None:
             self.window.makeFirstResponder_(first)
-        self.last_focus = id(first) if first is not None else None
+        self.last_focus = key(first) if first is not None else None
         intro = f"{self.window_title()} {_('dialog')}"
         _say(f"{intro} {self.describe(first)}" if first is not None else intro)
 
     def _first_control(self):
         for sub in self.panel_view.subviews() if self.panel_view is not None else []:
-            if id(sub) in self.views and sub.canBecomeKeyView():
+            if key(sub) in self.views and sub.canBecomeKeyView():
                 return sub
         return None
 

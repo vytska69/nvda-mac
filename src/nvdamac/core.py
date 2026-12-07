@@ -1251,6 +1251,10 @@ class ScreenReader(MoreCommands):
         if element is None or self.app_name in self.sleeping_apps:
             return
         element = focused_descendant(element)
+        now = time.monotonic()
+        if self.focus is not None and element == self.focus and now - getattr(self, "_focus_time", 0) < 0.6:
+            return                  # the same focus reported twice (a notification and the poll)
+        self._focus_time = now
         self._run_event("gainFocus", element, lambda: self._default_focus(element))
 
     def _default_focus(self, element: Any) -> None:
