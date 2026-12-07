@@ -66,7 +66,16 @@ def request(kind: str) -> None:
             Q.CGRequestScreenCaptureAccess()
     except Exception:
         log.debug("request %s", kind, exc_info=True)
-    subprocess.run(["open", f"x-apple.systempreferences:com.apple.preference.security?{PANES[kind]}"], check=False)
+    open_pane(PANES[kind])
+
+
+def open_pane(pane: str) -> None:
+    """System Settings at a Privacy & Security page. macOS 13 and later (26, 27 too) name the page
+    with the PrivacySecurity extension; the old preference pane name opens the wrong page there."""
+    import platform
+    major = int((platform.mac_ver()[0] or "13").split(".")[0])
+    scheme = ("com.apple.settings.PrivacySecurity.extension" if major >= 13 else "com.apple.preference.security")
+    subprocess.run(["open", f"x-apple.systempreferences:{scheme}?{pane}"], check=False)
 
 
 def missing() -> list[str]:

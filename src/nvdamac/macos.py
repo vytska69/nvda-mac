@@ -269,7 +269,8 @@ def open_settings(pane: str) -> None:
     """Opens System Settings at a Privacy & Security pane (Privacy_Accessibility, Privacy_ListenEvent,
     Privacy_ScreenCapture)."""
     import subprocess
-    subprocess.run(["open", f"x-apple.systempreferences:com.apple.preference.security?{pane}"], check=False)
+    from .permissions import open_pane
+    open_pane(pane)
 
 
 def run(reader, use_keyboard=True):
