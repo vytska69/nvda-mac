@@ -178,8 +178,10 @@ def name_text(element: Any) -> str:
 def _first_label_inside(element: Any, nodes: int = 60) -> str:
     """The first words found anywhere inside (a title, a description, a text value), for rows whose
     text is not plain static text."""
+    import time
+    deadline = time.monotonic() + 0.3
     queue, seen = list(element.get("AXChildren") or []), 0
-    while queue and seen < nodes:
+    while queue and seen < nodes and time.monotonic() < deadline:
         node = queue.pop(0)
         seen += 1
         for attr in ("AXTitle", "AXDescription", "AXValue", "AXHelp"):

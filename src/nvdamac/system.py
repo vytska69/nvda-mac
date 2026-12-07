@@ -105,7 +105,9 @@ def meaningful_count(window: Any, limit: int = 3, nodes: int = 300) -> int:
     import time
     from .ax import busy
     deadline = time.monotonic() + 0.5
-    while stack and count < limit and seen < nodes and time.monotonic() < deadline and not busy():
+    while stack and count < limit and seen < nodes:
+        if time.monotonic() > deadline or busy():
+            return limit                  # not looked through: never call a slow app inaccessible
         node = stack.pop()
         seen += 1
         if node.role not in STRUCTURE_ROLES:

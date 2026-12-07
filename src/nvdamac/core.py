@@ -1279,6 +1279,15 @@ class ScreenReader(MoreCommands):
     def focus_changed(self, element: Any) -> None:
         if element is None or self.app_name in self.sleeping_apps:
             return
+        started = time.monotonic()
+        try:
+            self._focus_changed(element)
+        finally:
+            took = time.monotonic() - started
+            if took > 0.4:              # what makes NVDA slow, for bug reports
+                log.warning("focus took %.1f s in %s (%s)", took, self.app_name, getattr(element, "role", "?"))
+
+    def _focus_changed(self, element: Any) -> None:
         element = focused_descendant(element)
         now = time.monotonic()
         if self.focus is not None and element == self.focus and now - getattr(self, "_focus_time", 0) < 0.6:
@@ -1436,13 +1445,19 @@ class ScreenReader(MoreCommands):
     ocr_element: Optional[Callable[[Any], list]] = None     # OCR of exactly the element; set by macos.run
     _warned_inaccessible: set = set()
 
-    def check_accessible(self, window: Any) -> None:
+    def check_accessible(self, window: Any, recheck: bool = False) -> None:
         """A window that exposes no controls or text (a game, a custom-drawn app): say so once per app
         and read it with OCR, whose text can then be clicked with Enter."""
         from .system import meaningful_count
         if window is None or self.app_name in self._warned_inaccessible:
             return
         if meaningful_count(window) > 0:
+            return
+        if not recheck and self.call_later is not None:
+            # A window still filling in (System Settings loading a page) is empty for a moment: look
+            # again before saying anything.
+            app = self.app_name
+            self.call_later(2.5, lambda: self.app_name == app and self.check_accessible(window, recheck=True))
             return
         self._warned_inaccessible = self._warned_inaccessible | {self.app_name}
         self.speech.speak(_("This app shows nothing to screen readers. NVDA+R reads the screen."), interrupt=False)
