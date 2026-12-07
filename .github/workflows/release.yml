@@ -33,6 +33,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.runner }}
+          retention-days: 1          # only the release job needs them; the release keeps the files
           path: |
             dist/*.dmg
             dist/*.pkg
