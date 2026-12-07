@@ -853,6 +853,36 @@ class ScreenReader:
         self.remote.push_clipboard(text)
         self.say(pgettext("remote", "Clipboard sent"))
 
+    settings_window: Any = None
+
+    def cmd_settings_window(self):
+        """NVDA's settings as a real window (for sighted helpers, and VoiceOver users): every setting
+        of the NVDA menu and the document formatting settings as pop-up menus."""
+        try:
+            from .settingswindow import SettingsWindow
+            if self.settings_window is not None:
+                self.settings_window.close()
+            self.settings_window = SettingsWindow(self.menu_items(), self._formatting_settings(),
+                                                  lambda: (self.save_settings(), self.say(_("Configuration saved"))))
+        except Exception:
+            log.exception("settings window")
+
+    def _formatting_settings(self) -> list:
+        settings = self.conf["documentFormatting"]
+        on_off = lambda v: _("on") if v else _("off")  # noqa: E731
+
+        def flag(key):
+            def apply(value):
+                settings[key] = value
+            return apply
+        labels = (("reportFontName", "&Font name"), ("reportFontSize", "Font &size"),
+                  ("reportFontAttributes", "Font attrib&utes"), ("reportColor", "&Colors"),
+                  ("reportSpellingErrors", "spelling error"), ("reportHeadings", "&Headings"),
+                  ("reportLinks", "Lin&ks"), ("reportLists", "&Lists"), ("reportTables", "&Tables"),
+                  ("reportLandmarks", "landmark"), ("reportGraphics", "&Graphics"))
+        return [Setting(_label(label), [True, False], settings.get(key, True), flag(key), on_off)
+                for key, label in labels]
+
     def cmd_restart(self):
         import os
         import sys
@@ -1597,8 +1627,12 @@ class ScreenReader:
 
     def cmd_menu(self):
         """NVDA+N: the NVDA menu with the settings, spoken."""
-        from . import i18n
         self.speech.cancel()
+        self.modal = Menu(self.say, self.menu_items())
+
+    def menu_items(self) -> list:
+        """The NVDA menu: settings (also shown in the settings window) and actions."""
+        from . import i18n
         conf = self.conf
         voices = [None]
         try:
@@ -1645,6 +1679,11 @@ class ScreenReader:
 
         def set_level(level):
             conf["speech"]["symbolLevel"] = self.speech.symbol_level = level
+
+        def set_split(side):
+            conf["speech"]["soundSplit"] = side
+            if hasattr(self.speech, "set_balance"):
+                self.speech.set_balance(side)
 
         def flag(section, key):
             def apply(value):
@@ -1700,7 +1739,12 @@ class ScreenReader:
             Action(_("Restart NVDA"), self.cmd_restart),
             Action(_label("E&xit"), self.cmd_quit),
         ]
-        self.modal = Menu(self.say, items)
+        items.insert(items.index(next(i for i in items if isinstance(i, Action))), Setting(
+            _label("&Sound split mode:"), ["off", "left", "right"], conf["speech"].get("soundSplit", "off"), set_split,
+            lambda v: {"off": _("off"), "left": _("Left"), "right": _("Right")}[v]))
+        items.insert(items.index(next(i for i in items if isinstance(i, Action))),
+                     Action(_label("&Preferences"), self.cmd_settings_window))
+        return items
 
     # Review cursor and OCR --------------------------------------------------------------------------
     def _review(self):
@@ -1945,13 +1989,7 @@ class ScreenReader:
             def apply(value):
                 settings[key] = value
             return apply
-        labels = (("reportFontName", "&Font name"), ("reportFontSize", "Font &size"),
-                  ("reportFontAttributes", "Font attrib&utes"), ("reportColor", "&Colors"),
-                  ("reportSpellingErrors", "spelling error"), ("reportHeadings", "&Headings"),
-                  ("reportLinks", "Lin&ks"), ("reportLists", "&Lists"), ("reportTables", "&Tables"),
-                  ("reportLandmarks", "landmark"), ("reportGraphics", "&Graphics"))
-        items = [Setting(_label(label), [True, False], settings.get(key, True), flag(key), on_off)
-                 for key, label in labels]
+        items = self._formatting_settings()
         items.append(Setting(_("Toggles on and off the reporting of CLDR characters, such as emojis"), [True, False],
                              self.conf["speech"].get("includeCLDR", True), self._set_cldr, on_off))
         self.modal = Menu(self.say, items)

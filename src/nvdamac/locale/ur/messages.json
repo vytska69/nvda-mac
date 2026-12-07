@@ -1,6 +1,7 @@
 {
 "messages": {
 "&Pitch": "اوج",
+"&Preferences": "ترجیحات",
 "&Rate": "شرح",
 "&Voice": "آواز",
 "Could not load the %s synthesizer.": "%s مرکب ساز لوڈ نہیں کر سکا۔",

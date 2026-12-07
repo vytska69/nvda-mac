@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import queue
+import select
 import socket
 import ssl
 import threading
@@ -98,6 +99,7 @@ class Connection:
         self.outbox: "queue.Queue[Optional[bytes]]" = queue.Queue()
         self.connected = threading.Event()
         self.closing = False
+        self.io_lock = threading.Lock()       # an SSL socket must not read and write at the same time
         threading.Thread(target=self._run, daemon=True).start()
 
     def send(self, type: str, **payload: Any) -> None:
@@ -120,7 +122,7 @@ class Connection:
         while not self.closing:
             try:
                 self.sock = self._open()
-                self.sock.settimeout(None)
+                self.sock.settimeout(5)
                 self.send("protocol_version", version=PROTOCOL_VERSION)
                 if self.key:
                     self.send("join", channel=self.key, connection_type=self.mode)
@@ -147,14 +149,17 @@ class Connection:
             if data is None:
                 return
             try:
-                sock.sendall(data)
+                with self.io_lock:
+                    sock.sendall(data)
             except OSError:
                 return
 
     def _read(self, sock) -> None:
         buffer = b""
         while not self.closing:
-            data = sock.recv(16384)
+            data = _locked_recv(sock, self.io_lock)
+            if data is None:
+                continue
             if not data:
                 return
             buffer += data
@@ -176,6 +181,21 @@ class Connection:
         except OSError:
             pass
         self.outbox.put(None)
+
+
+def _locked_recv(sock, lock) -> Optional[bytes]:
+    """Data from a socket shared with a writer: waits for it without the lock, reads with it.
+    None: nothing yet; b"": closed."""
+    pending = getattr(sock, "pending", lambda: 0)()
+    if not pending:
+        ready, _w, _x = select.select([sock], [], [], 0.2)
+        if not ready:
+            return None
+    with lock:
+        try:
+            return sock.recv(16384)
+        except (ssl.SSLWantReadError, socket.timeout, BlockingIOError):
+            return None
 
 
 class Relay:
@@ -206,10 +226,11 @@ class Relay:
                     sock = self.ctx.wrap_socket(sock, server_side=True)
                 except (ssl.SSLError, OSError):
                     continue
+            sock.settimeout(5)
             with self.lock:
                 cid = self.next_id
                 self.next_id += 1
-                self.clients[cid] = {"sock": sock, "joined": False, "type": None}
+                self.clients[cid] = {"sock": sock, "joined": False, "type": None, "io": threading.Lock()}
             threading.Thread(target=self._serve, args=(cid,), daemon=True).start()
 
     def _send(self, cid: int, **msg) -> None:
@@ -217,15 +238,18 @@ class Relay:
         if client is None:
             return
         try:
-            client["sock"].sendall(json.dumps(msg).encode() + b"\n")
+            with client["io"]:
+                client["sock"].sendall(json.dumps(msg).encode() + b"\n")
         except OSError:
             pass
 
     def _serve(self, cid: int) -> None:
-        sock, buffer = self.clients[cid]["sock"], b""
+        sock, io, buffer = self.clients[cid]["sock"], self.clients[cid]["io"], b""
         try:
             while self.running:
-                data = sock.recv(16384)
+                data = _locked_recv(sock, io)
+                if data is None:
+                    continue
                 if not data:
                     break
                 buffer += data

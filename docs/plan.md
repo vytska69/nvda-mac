@@ -8,7 +8,7 @@ live regions, the NVDA menu with settings, eSpeak NG, braille through BRLTTY, NV
 an app bundle, the review cursor, OCR (Vision), speech dictionaries, emoji names (CLDR), the
 Add-on Store, app modules, configuration profiles, gestures.ini, review modes (object, document,
 screen), formatting, clipboard and battery reports, input help, sleep mode, braille keys and routing,
-bulk attribute reads, NV Speech Player, liblouis braille tables, the add-on API's NVDAObjects, controlTypes, events and overlays, braille input, speech and braille viewers, add-on updates, browse mode following page changes, table headers, the input gestures dialog.
+bulk attribute reads, NV Speech Player, liblouis braille tables, the add-on API's NVDAObjects, controlTypes, events and overlays, braille input, speech and braille viewers, add-on updates, browse mode following page changes, table headers, the input gestures dialog, document formatting, dictionary and symbol dialogs, the Python console, the magnifier, math, Remote Access, the settings window, sound split, the installer.
 
 Next, roughly in order:
 
@@ -23,12 +23,16 @@ Next, roughly in order:
 5. **Settings dialogs** as real windows (the spoken menu and input gestures work now).
 6. **Add-ons**: textInfos, add-on updates, a wx stand-in for simple dialogs.
 
-Not ported yet, largest first: NVDA Remote Access (control of another computer through
-nvdaremote servers); the magnifier (macOS Zoom does this: Option+Command+8); math (MathCAT);
-document formatting toggles and their settings (font, colour, alignment, spelling errors, ...);
-settings dialogs as windows and the Python console; editing speech dictionaries and symbols from
-inside NVDA (the files work); audio ducking and sound split. Windows-only parts (UIA, IA2, MSAA,
-Office object models, touch screens, Windows OCR settings) have macOS equivalents or no meaning here.
+Not ported, and why:
+
+- **Audio ducking** (other apps quieter while NVDA speaks): macOS has no way for one app to turn
+  another app's sound down; it would need a virtual audio device. Not done.
+- **Sound split** works for NV Speech Player (NVDA's speech on the left or right); eSpeak NG and the
+  macOS voices play through their own audio and are not split yet.
+- **NVDA's own braille display drivers**: BRLTTY drives the displays on macOS instead.
+- Windows-only parts have no meaning on a Mac: UIA, IA2, MSAA, Java Access Bridge, Office object
+  models, the secure desktop and Control+Alt+Delete, touch screens, Windows OCR settings, the
+  laptop/desktop keyboard layout switch (Macs have no numpad layout to switch from).
 
 Known limits of macOS: some of what VoiceOver uses is undocumented; a few apps expose their elements
 only to VoiceOver; `AXEnhancedUserInterface` changes window animations in some apps.

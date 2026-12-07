@@ -170,7 +170,10 @@ class AudioOutput:
         self.render, self.on_idle = render, on_idle
         self.running = False
         self.idle_buffers = 0
-        fmt = _ASBD(SAMPLE_RATE, 0x6C70636D, 0x4 | 0x8, 2, 1, 2, 1, 16, 0)   # 'lpcm', signed, packed
+        # Stereo, so NVDA's sound split can put speech on one side ('lpcm', signed, packed).
+        fmt = _ASBD(SAMPLE_RATE, 0x6C70636D, 0x4 | 0x8, 4, 1, 4, 2, 16, 0)
+        self.gains = (1.0, 1.0)
+        self.mono = (ctypes.c_short * self.SAMPLES)()
         self.queue = ctypes.c_void_p()
         self._callback = _AQ_CALLBACK(self._fill)
         status = self.tb.AudioQueueNewOutput(ctypes.byref(fmt), self._callback, None, None, None, 0,
@@ -179,24 +182,29 @@ class AudioOutput:
             raise RuntimeError(f"AudioQueueNewOutput: {status}")
         for _ in range(self.BUFFERS):
             ref = ctypes.POINTER(_AQBuffer)()
-            self.tb.AudioQueueAllocateBuffer(self.queue, self.SAMPLES * 2, ctypes.byref(ref))
+            self.tb.AudioQueueAllocateBuffer(self.queue, self.SAMPLES * 4, ctypes.byref(ref))
             self._fill(None, self.queue, ref)
 
     def _fill(self, _user, queue, ref) -> None:
         buf = ref.contents
-        count = self.render(self.SAMPLES, buf.mAudioData) if self.running else 0
+        count = self.render(self.SAMPLES, ctypes.addressof(self.mono)) if self.running else 0
+        out = ctypes.cast(buf.mAudioData, ctypes.POINTER(ctypes.c_short))
         if count <= 0:
-            ctypes.memset(buf.mAudioData, 0, self.SAMPLES * 2)
+            ctypes.memset(buf.mAudioData, 0, self.SAMPLES * 4)
             self.idle_buffers += 1
             if self.running and self.idle_buffers > self.BUFFERS:
                 self.running = False
                 self.tb.AudioQueuePause(self.queue)
                 self.on_idle()
         else:
-            if count < self.SAMPLES:
-                ctypes.memset(buf.mAudioData + count * 2, 0, (self.SAMPLES - count) * 2)
+            left, right = self.gains
+            mono = self.mono
+            for i in range(self.SAMPLES):
+                v = mono[i] if i < count else 0
+                out[2 * i] = int(v * left)
+                out[2 * i + 1] = int(v * right)
             self.idle_buffers = 0
-        buf.mAudioDataByteSize = self.SAMPLES * 2
+        buf.mAudioDataByteSize = self.SAMPLES * 4
         self.tb.AudioQueueEnqueueBuffer(queue, ref, 0, None)
 
     def start(self) -> None:
@@ -231,6 +239,11 @@ class SpeechPlayerSpeech(BaseSpeech):
 
     def _idle(self) -> None:
         pass
+
+    def set_balance(self, side: str) -> None:
+        """NVDA's sound split for NVDA's own speech: on the left, the right, or both sides."""
+        if self.output is not None:
+            self.output.gains = {"left": (1.0, 0.0), "right": (0.0, 1.0)}.get(side, (1.0, 1.0))
 
     def set_voice(self, voice: Optional[str]) -> None:
         if voice in VOICES:

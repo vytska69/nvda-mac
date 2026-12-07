@@ -167,6 +167,7 @@ NVDA+Shift+Space turns single letter navigation off and on.
 | NVDA+Shift+I | magnifier colour filter: normal, greyscale, inverted |
 | NVDA+Shift+L | whole-screen overview (and back) |
 | NVDA+Shift+Y | what the magnifier follows: all, focus, mouse, navigator object |
+| NVDA+F11 | Remote Access: send the keyboard to the other computer / back |
 | NVDA+F1 | developer info for the navigator object (in the log and as a document) |
 | NVDA+Q | quit |
 
@@ -251,6 +252,12 @@ Access, choose the mode (control another computer, be controlled, or host a rela
 the host and the key, Enter connects. While controlling, NVDA+F11 sends the keyboard to the other
 computer (Caps Lock / Control+Option become its NVDA key) and back; its speech, tones, braille and
 clipboard come here. NVDA+Shift+Command+C sends the clipboard.
+
+### Settings window and sound split
+
+NVDA+N › Preferences opens the settings as a real window (pop-up menus, Save), for a sighted helper
+or a VoiceOver user; NVDA for Mac users have the same settings in NVDA+N. Sound split mode puts NV
+Speech Player's speech on the left or the right, as NVDA's sound split.
 
 ### Configuration profiles and gestures
 

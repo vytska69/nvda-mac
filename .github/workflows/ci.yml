@@ -23,7 +23,7 @@ jobs:
       - name: macOS modules import and the command line starts
         # CI has no Accessibility permission, so this only checks the PyObjC side loads.
         run: |
-          python -c "import nvdamac.ax, nvdamac.keyboard, nvdamac.macos, nvdamac.speech, nvdamac.espeak, nvdamac.braille, nvdamac.addons, nvdamac.addonstore, nvdamac.ocr, nvdamac.review, nvdamac.speechdict, nvdamac.speechplayer, nvdamac.synth, nvdamac.louis, nvdamac.addonapi, nvdamac.viewer, nvdamac.system, nvdamac.capslock, nvdamac.remote, nvdamac.mathspeech, nvdamac.magnifier; print('imports ok')"
+          python -c "import nvdamac.ax, nvdamac.keyboard, nvdamac.macos, nvdamac.speech, nvdamac.espeak, nvdamac.braille, nvdamac.addons, nvdamac.addonstore, nvdamac.ocr, nvdamac.review, nvdamac.speechdict, nvdamac.speechplayer, nvdamac.synth, nvdamac.louis, nvdamac.addonapi, nvdamac.viewer, nvdamac.system, nvdamac.capslock, nvdamac.remote, nvdamac.mathspeech, nvdamac.magnifier, nvdamac.settingswindow; print('imports ok')"
           bash tools/make_app.sh && ls "dist/NVDA for Mac.app/Contents/MacOS"
           nvdamac --help
           python -c "from nvdamac.speech import Speech; s = Speech('en-US'); s.speak('hello'); print('speech ok')"
@@ -34,3 +34,4 @@ jobs:
           python -c "from nvdamac.viewer import ScreenCurtain; c = ScreenCurtain(); c.close(); print('curtain ok')"
           python -c "from nvdamac.capslock import CapsLockKey; k = CapsLockKey(); print('caps', k.active); k.restore(); import subprocess; print(subprocess.run(['hidutil','property','--get','UserKeyMapping'],capture_output=True,text=True).stdout.strip())"
           python -c "from nvdamac.magnifier import Magnifier; m = Magnifier(lambda: (100, 100), lambda: None, lambda: None, zoom=3); m.update(); m.set_filter('inverted'); m.set_filter('grayscale'); m.update(); m.close(); print('magnifier ok')"
+          python -c "from nvdamac.core import ScreenReader; from nvdamac.speech import LogSpeech; from nvdamac.settingswindow import SettingsWindow; r = ScreenReader(LogSpeech()); w = SettingsWindow(r.menu_items(), r._formatting_settings(), lambda: None); w.target.changed_(type('P', (), {'tag': lambda s: 4, 'indexOfSelectedItem': lambda s: 2})()); print('settings window ok', len(w.settings), r.conf['speech']['symbolLevel']); w.close()"
