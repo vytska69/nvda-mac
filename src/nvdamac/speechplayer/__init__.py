@@ -229,6 +229,8 @@ class SpeechPlayerSpeech(BaseSpeech):
 
     def _render(self, samples: int, buf: int) -> int:
         count = self.engine.render(samples, buf)
+        if count > 0:
+            self.heard()
         index = self.engine.last_index()
         if index > 0 and index != self.reported:
             self.reported = index
@@ -239,6 +241,19 @@ class SpeechPlayerSpeech(BaseSpeech):
 
     def _idle(self) -> None:
         pass
+
+    supported_settings = ("voice", "rate", "pitch", "volume", "inflection")
+
+    def set_pitch(self, value: int) -> None:
+        self.pitch = self.engine.pitch = value
+
+    def set_volume(self, value: int) -> None:
+        self.volume = value
+        self.engine.volume = value / 75.0                     # as NVDA's nvSpeechPlayer driver
+
+    def set_inflection(self, value: int) -> None:
+        self.inflection = value
+        self.engine.inflection = value / 100.0
 
     def set_balance(self, side: str) -> None:
         """NVDA's sound split for NVDA's own speech: on the left, the right, or both sides."""

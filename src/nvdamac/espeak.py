@@ -66,6 +66,7 @@ class EspeakSpeech(BaseSpeech):
         self.set_rate(rate)
 
     def _on_events(self, wav, samples, events):
+        self.heard()
         i = 0
         while events and events[i].type != 0:
             event = events[i]
@@ -80,6 +81,16 @@ class EspeakSpeech(BaseSpeech):
     def set_voice(self, voice: Optional[str]) -> None:
         name = (voice or "en").replace("_", "-").split("-")[0] if voice else "en"
         self.lib.espeak_SetVoiceByName(name.encode())
+
+    supported_settings = ("voice", "rate", "pitch", "volume")
+
+    def set_pitch(self, value: int) -> None:
+        self.pitch = value
+        self.lib.espeak_SetParameter(espeakPITCH, int(value), 0)
+
+    def set_volume(self, value: int) -> None:
+        self.volume = value
+        self.lib.espeak_SetParameter(2, int(value), 0)         # espeakVOLUME
 
     def set_rate(self, rate: Optional[float]) -> None:
         self.rate = rate

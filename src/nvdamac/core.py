@@ -1421,6 +1421,8 @@ class ScreenReader(MoreCommands):
                 return True
 
         self._echo(gesture, char)
+        if self.poll_focus is not None and self.call_later is not None:
+            self.call_later(0.12, self.poll_focus)        # the key may move the focus where nothing reports it
         return False
 
     def handle_gesture(self, gesture: str) -> bool:
@@ -1841,6 +1843,33 @@ class ScreenReader(MoreCommands):
         self.speech.cancel()
         self.modal = Menu(self.say, self.menu_items())
 
+    def _check_speech_after_change(self, previous) -> None:
+        """A synthesiser or voice that turns out silent must not leave NVDA mute: if nothing is heard
+        within a few seconds of the change, NVDA goes back to what spoke before and says so."""
+        if self.call_later is None:
+            return
+        import time
+        changed_at = time.monotonic()
+        speech = self.speech
+
+        def check():
+            if self.speech is speech and speech.last_audio < changed_at:
+                from . import synth as synths
+                old_speech, old_synth, old_voice = previous
+                failed_synth, failed_voice = self.conf["speech"]["synth"], self.conf["speech"]["voice"]
+                log.warning("no sound from %s / %s; going back", failed_synth, failed_voice)
+                if old_speech is not speech:
+                    speech.cancel()
+                    self.speech = old_speech
+                    self._hook_speech()
+                old_speech.set_voice(old_voice)
+                self.conf["speech"]["synth"], self.conf["speech"]["voice"] = old_synth, old_voice
+                if old_speech is not speech:
+                    self.say(_("Could not load the %s synthesizer.") % synths.NAMES.get(failed_synth, failed_synth))
+                else:
+                    self.say(_("This voice did not speak; back to the previous voice."))
+        self.call_later(4.0, check)
+
     def menu_items(self) -> list:
         """The NVDA menu: settings (also shown in the settings window) and actions."""
         from . import i18n
@@ -1865,15 +1894,20 @@ class ScreenReader(MoreCommands):
                 log.warning("synthesizer %s: %s", name, e)
                 self.say(_("Could not load the %s synthesizer.") % synth.NAMES[name])
                 return
+            previous = (self.speech, conf["speech"]["synth"], conf["speech"]["voice"])
             self.speech.cancel()
             speech.enabled = self.speech.enabled
             self.speech = speech
             self._hook_speech()
+            self._sync_formatting()
             conf["speech"]["synth"], conf["speech"]["voice"] = name, None
+            self._check_speech_after_change(previous)
 
         def set_voice(voice):
+            previous = (self.speech, conf["speech"]["synth"], conf["speech"]["voice"])
             conf["speech"]["voice"] = voice
             self.speech.set_voice(voice)
+            self._check_speech_after_change(previous)
 
         def set_rate(rate):
             conf["speech"]["rate"] = rate
@@ -2312,6 +2346,7 @@ class ScreenReader(MoreCommands):
 
     # Mouse and app notifications --------------------------------------------------------------------
     caps_lock_on: Optional[Callable[[], bool]] = None        # set by macos.run
+    poll_focus: Optional[Callable[[], None]] = None
 
     MOUSE_UNITS = ("character", "word", "line", "paragraph")
 

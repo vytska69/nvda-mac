@@ -15,6 +15,12 @@ log = logging.getLogger(__name__)
 
 
 class BaseSpeech:
+    last_audio = 0.0            # when the synthesiser last really started making sound (monotonic)
+
+    def heard(self) -> None:
+        import time
+        self.last_audio = time.monotonic()
+
     def __init__(self, symbol_level: str = "some"):
         self.enabled = True
         self.symbol_level = symbol_level
@@ -50,6 +56,20 @@ class BaseSpeech:
 
     def set_voice(self, voice: Optional[str]) -> None:
         pass
+
+    # NVDA's voice settings, 0-100 (50 the synthesiser's normal); those a synthesiser lacks are ignored.
+    pitch, volume, inflection = 50, 100, 50
+
+    def set_pitch(self, value: int) -> None:
+        self.pitch = value
+
+    def set_volume(self, value: int) -> None:
+        self.volume = value
+
+    def set_inflection(self, value: int) -> None:
+        self.inflection = value
+
+    supported_settings = ("voice", "rate", "pitch", "volume")
 
     def set_rate(self, rate: Optional[float]) -> None:
         self.rate = rate
@@ -110,6 +130,11 @@ class Speech(BaseSpeech):
             voice = self.AV.AVSpeechSynthesisVoice.voiceWithLanguage_(language.replace("_", "-")) or voice
         if voice is not None:
             utterance.setVoice_(voice)
+        if self.pitch != 50:
+            utterance.setPitchMultiplier_(max(0.5, min(2.0, 0.5 + self.pitch / 100 * 1.5 if self.pitch < 50 else
+                                                     1.0 + (self.pitch - 50) / 50)))
+        if self.volume != 100:
+            utterance.setVolume_(self.volume / 100)
         if self.rate is not None:
             utterance.setRate_(self.rate)
         if pitch is not None:
@@ -131,7 +156,9 @@ class Speech(BaseSpeech):
     @staticmethod
     def voices() -> list[tuple[str, str, str]]:
         import AVFoundation as AV
-        return [(str(v.identifier()), str(v.name()), str(v.language())) for v in AV.AVSpeechSynthesisVoice.speechVoices()]
+        # Siri voices are listed but stay silent for other apps; leave them out.
+        return [(str(v.identifier()), str(v.name()), str(v.language())) for v in AV.AVSpeechSynthesisVoice.speechVoices()
+                if "siri" not in str(v.identifier()).lower()]
 
 
 _DELEGATE = None
@@ -145,6 +172,7 @@ def _delegate_class():
 
         class NVDAMacSpeechDelegate(NSObject):
             def speechSynthesizer_didStartSpeechUtterance_(self, synth, utterance):
+                self.speech.heard()
                 started = self.speech.callbacks.get(utterance, (None, None))[0]
                 if started:
                     started()
@@ -178,6 +206,7 @@ class LogSpeech(BaseSpeech):
         spoken = text if raw else self.prepare(text)
         if started:
             started()
+        self.heard()
         self.spoken.append(spoken)
         self.languages.append(language)
         if self.echo:

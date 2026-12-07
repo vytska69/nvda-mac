@@ -35,6 +35,8 @@ NOTIFICATIONS = (
     "AXRowCountChanged",
     "AXWindowCreated",
     "AXHelpTagCreated",
+    "AXSelectedRowsChanged",
+    "AXSelectedCellsChanged",
 )
 
 
@@ -179,6 +181,15 @@ class Apps(NSObject):
                 self.reader.content_changed(element)
             elif name in ("AXLayoutChanged", "AXRowCountChanged"):
                 self.reader.content_changed(element)
+            elif name in ("AXSelectedRowsChanged", "AXSelectedCellsChanged"):
+                # A list's or sidebar's selection moved (System Settings, Finder, Mail): read the
+                # selected row when that list has the focus, as NVDA reads list items.
+                focus = self.reader.focus
+                if focus is not None and focus == element:
+                    attr = "AXSelectedRows" if name == "AXSelectedRowsChanged" else "AXSelectedCells"
+                    selected = element.get(attr) or []
+                    if selected:
+                        self.reader.focus_changed(selected[0])
             elif name == "AXSelectedChildrenChanged":
                 selected = element.get("AXSelectedChildren") or []
                 if selected:
@@ -403,6 +414,29 @@ def run(reader, use_keyboard=True):
     except Exception:
         log.exception("no mouse tracking")
         mouse = None
+    # Focus anywhere, also where notifications do not reach: System Settings and other apps show parts
+    # of their windows from helper processes NVDA does not observe. The system-wide focus is checked a
+    # few times a second, and right after each key the app gets.
+    system_wide = Element.system_wide()
+    last_seen = {"focus": None}
+
+    def poll_focus():
+        try:
+            focus = system_wide.get("AXFocusedUIElement")
+            if focus is not None and not (last_seen["focus"] is not None and focus == last_seen["focus"]):
+                last_seen["focus"] = focus
+                current = reader.focus
+                if current is None or not focus == current:
+                    if focus.role not in ("AXApplication",):
+                        reader.focus_changed(focus)
+        except Exception:
+            log.debug("focus poll", exc_info=True)
+    reader.poll_focus = poll_focus
+
+    def poll_loop():
+        poll_focus()
+        AppHelper.callLater(0.3, poll_loop)
+    AppHelper.callLater(1.0, poll_loop)
     log.info("NVDA for Mac is running")
     AppHelper.runConsoleEventLoop(installInterrupt=True)
     if caps is not None:

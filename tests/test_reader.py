@@ -1201,3 +1201,21 @@ def test_nvda_key_combinations_keep_control():
     r.handle_key("escape")
     r.handle_key("nvda+control+v")
     assert speech.spoken[-1].startswith("Voice")
+
+
+def test_silent_synthesizer_or_voice_is_undone():
+    from nvdamac.speech import LogSpeech
+    r, speech = reader()
+    later = []
+    r.call_later = lambda delay, func: later.append(func)
+
+    class Silent(LogSpeech):
+        def speak(self, text, *a, **k):
+            pass                                  # loads, but never makes a sound
+    previous = (r.speech, "system", None)
+    r.speech = Silent()
+    r.conf["speech"]["synth"] = "espeak"
+    r._check_speech_after_change(previous)
+    later[-1]()
+    assert r.speech is speech and r.conf["speech"]["synth"] == "system"
+    assert speech.spoken[-1] == "Could not load the eSpeak NG synthesizer."
