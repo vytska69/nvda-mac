@@ -91,7 +91,16 @@ class BaseSpeech:
 
 
 class Speech(BaseSpeech):
-    """The system voices (AVSpeechSynthesizer)."""
+    """The system voices (AVSpeechSynthesizer). Where PyObjC's AVFoundation cannot load (it needs
+    Swift libraries some Macs do not have), the same voices through NSSpeechSynthesizer instead."""
+
+    def __new__(cls, *args, **kwargs):
+        try:
+            import AVFoundation  # noqa: F401
+        except ImportError:
+            log.warning("AVFoundation unavailable; system voices through NSSpeechSynthesizer", exc_info=True)
+            return LegacySpeech(*args, **kwargs)
+        return super().__new__(cls)
 
     def __init__(self, voice: Optional[str] = None, rate: Optional[float] = None, symbol_level: str = "some"):
         super().__init__(symbol_level)
@@ -155,10 +164,112 @@ class Speech(BaseSpeech):
 
     @staticmethod
     def voices() -> list[tuple[str, str, str]]:
-        import AVFoundation as AV
+        try:
+            import AVFoundation as AV
+        except ImportError:
+            return LegacySpeech.voices()
         # Siri voices are listed but stay silent for other apps; leave them out.
         return [(str(v.identifier()), str(v.name()), str(v.language())) for v in AV.AVSpeechSynthesisVoice.speechVoices()
                 if "siri" not in str(v.identifier()).lower()]
+
+
+class LegacySpeech(BaseSpeech):
+    """The system voices through AppKit's NSSpeechSynthesizer (no Swift libraries needed)."""
+
+    def __init__(self, voice: Optional[str] = None, rate: Optional[float] = None, symbol_level: str = "some"):
+        super().__init__(symbol_level)
+        import AppKit
+        self.AppKit = AppKit
+        self.synth = AppKit.NSSpeechSynthesizer.alloc().initWithVoice_(None)
+        self.queue: list = []            # (text, started, done, voice) waiting behind the one speaking
+        self.current = None
+        self.rate = rate
+        self.set_voice(voice)
+        self.delegate = _legacy_delegate_class().alloc().init()
+        self.delegate.speech = self
+        self.synth.setDelegate_(self.delegate)
+
+    def set_voice(self, voice: Optional[str]) -> None:
+        self.voice = self._find(voice) if voice else None
+
+    def _find(self, voice: str) -> Optional[str]:
+        ids = [str(v) for v in self.AppKit.NSSpeechSynthesizer.availableVoices()]
+        if voice in ids:
+            return voice
+        lang = voice.replace("-", "_").lower()
+        for v in ids:
+            attrs = self.AppKit.NSSpeechSynthesizer.attributesForVoice_(v) or {}
+            if str(attrs.get("VoiceLocaleIdentifier", "")).lower().startswith(lang[:2]):
+                return v
+        return None
+
+    def speak(self, text, interrupt=True, done=None, started=None, raw=False, pitch=None, language=None):
+        if not text or not self.enabled:
+            return
+        spoken = text if raw else self.prepare(text)
+        if not spoken.strip():
+            return
+        if interrupt:
+            self.cancel()
+        voice = self.voice
+        if language and not (voice or "").lower().count(language.lower()[:2]):
+            voice = self._find(language) or voice
+        self.queue.append((spoken, started, done, voice))
+        if self.current is None:
+            self._next()
+
+    def _next(self) -> None:
+        if not self.queue:
+            self.current = None
+            return
+        text, started, done, voice = self.current = self.queue.pop(0)
+        if voice:
+            self.synth.setVoice_(voice)
+        if self.rate is not None:
+            self.synth.setRate_(90 + self.rate * 360)          # AV's 0..1 to words a minute
+        self.synth.setVolume_(self.volume / 100)
+        self.synth.startSpeakingString_(text)
+        self.heard()
+        if started:
+            started()
+
+    def finished(self) -> None:
+        current, self.current = self.current, None
+        if current and current[2]:
+            current[2]()
+        self._next()
+
+    def cancel(self) -> None:
+        self.queue.clear()
+        self.current = None
+        if self.synth.isSpeaking():
+            self.synth.stopSpeaking()
+
+    @staticmethod
+    def voices() -> list[tuple[str, str, str]]:
+        import AppKit
+        out = []
+        for v in AppKit.NSSpeechSynthesizer.availableVoices():
+            attrs = AppKit.NSSpeechSynthesizer.attributesForVoice_(v) or {}
+            out.append((str(v), str(attrs.get("VoiceName", v)), str(attrs.get("VoiceLocaleIdentifier", ""))))
+        return out
+
+
+_LEGACY_DELEGATE = None
+
+
+def _legacy_delegate_class():
+    global _LEGACY_DELEGATE
+    if _LEGACY_DELEGATE is None:
+        from Foundation import NSObject
+
+        class NVDAMacLegacySpeechDelegate(NSObject):
+            def speechSynthesizer_didFinishSpeaking_(self, synth, finished):
+                if finished:
+                    self.speech.finished()
+
+        _LEGACY_DELEGATE = NVDAMacLegacySpeechDelegate
+    return _LEGACY_DELEGATE
 
 
 _DELEGATE = None

@@ -58,7 +58,7 @@ plutil -replace NSScreenCaptureUsageDescription -string "NVDA for Mac recognises
 # load. Give every binary that needs them that path back.
 while IFS= read -r -d '' binary; do
   if otool -L "$binary" 2>/dev/null | grep -q "@rpath/libswift"; then
-    install_name_tool -add_rpath /usr/lib/swift "$binary" 2>/dev/null || true
+    install_name_tool -add_rpath /usr/lib/swift "$binary" || echo "rpath not added: $binary"
   fi
 done < <(find "$app/Contents" -type f \( -name "*.so" -o -name "*.dylib" \) -print0)
 codesign --force --deep --sign - "$app"
