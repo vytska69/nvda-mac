@@ -41,6 +41,7 @@ class Apps(NSObject):
         center.addObserver_selector_name_object_(self, "terminated:", "NSWorkspaceDidTerminateApplicationNotification", None)
         return self
 
+    @objc.python_method
     def start(self):
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
         if app is not None:
@@ -53,6 +54,7 @@ class Apps(NSObject):
         app = note.userInfo()["NSWorkspaceApplicationKey"]
         self.observers.pop(app.processIdentifier(), None)
 
+    @objc.python_method
     def _activate(self, app, announce=True):
         pid = app.processIdentifier()
         element = Element.application(pid)
@@ -65,6 +67,7 @@ class Apps(NSObject):
         if focus is not None:
             self.reader.focus_changed(focus)
 
+    @objc.python_method
     def _observe(self, pid, element):
         err, observer = AS.AXObserverCreate(pid, self._notification, None)
         if err != 0:
@@ -76,6 +79,7 @@ class Apps(NSObject):
                               AS.kCFRunLoopDefaultMode)
         self.observers[pid] = observer
 
+    @objc.python_method
     def _notification(self, observer, ref, name, refcon):
         try:
             element = Element(ref)
