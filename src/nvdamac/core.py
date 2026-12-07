@@ -111,6 +111,8 @@ GLOBAL_GESTURES = {
     "nvda+shift+i": "magnifier_cycle_filters",
     "nvda+shift+l": "magnifier_overview",
     "nvda+shift+y": "magnifier_cycle_tracking",
+    "nvda+f11": "remote_toggle_control",
+    "nvda+shift+command+c": "remote_send_clipboard",
 }
 
 REVIEW_MODES = ("object", "document", "screen")
@@ -784,6 +786,73 @@ class ScreenReader:
     def cmd_magnifier_pan_up(self): self._magnifier_pan(0, -1)
     def cmd_magnifier_pan_down(self): self._magnifier_pan(0, 1)
 
+    # NVDA Remote Access ------------------------------------------------------------------------
+    remote: Any = None
+    relay: Any = None
+
+    def _open_remote(self):
+        from .modes import RemoteConnect
+        if self.remote is not None:
+            items = [Action(_("Disconnect"), self.cmd_remote_disconnect),
+                     Action(pgettext("remote", "&Send clipboard").replace("&", ""), self.cmd_remote_send_clipboard)]
+            self.modal = Menu(self.say, items)
+            return
+        self.modal = RemoteConnect(self.say, self.speech.speak_character, self.conf["remote"], self.remote_connect)
+
+    def remote_connect(self, values: dict, use_ssl: bool = True):
+        from . import remote
+        settings = self.conf["remote"]
+        settings.update({k: values[k] for k in ("host", "key", "mode") if k in values})
+        host, mode = settings["host"], settings["mode"]
+        if mode == "local":                    # NVDA's "host locally": a relay here, controlled through it
+            try:
+                self.relay = remote.Relay(settings["key"], settings.get("port", remote.SERVER_PORT), use_ssl=use_ssl)
+            except Exception as e:
+                log.exception("relay")
+                self.say(f"{_('Unable to connect to the remote computer')} {e}")
+                return
+            host, mode = "127.0.0.1", remote.FOLLOWER
+        main = None
+        try:
+            from PyObjCTools import AppHelper
+            main = AppHelper.callAfter
+        except ImportError:
+            pass
+        self.remote = remote.RemoteSession(self, host, settings.get("port", remote.SERVER_PORT), settings["key"],
+                                           mode, use_ssl=use_ssl, main=main)
+
+    def cmd_remote_disconnect(self):
+        if self.remote is None:
+            self.say(pgettext("remote", "Not connected"))
+            return
+        self.remote.close()
+        self.remote = None
+        if self.relay is not None:
+            self.relay.close()
+            self.relay = None
+        self.say(_("Disconnected"))
+
+    def cmd_remote_toggle_control(self):
+        """NVDA+F11: the keyboard goes to the other computer, or back here."""
+        from . import remote
+        if self.remote is None or self.remote.mode != remote.LEADER:
+            self.say(pgettext("remote", "Not the controlling computer") if self.remote else pgettext("remote", "Not connected"))
+            return
+        self.remote.sending_keys = not self.remote.sending_keys
+        self.say(pgettext("remote", "Controlling remote computer") if self.remote.sending_keys
+                 else pgettext("remote", "Controlling local computer"))
+
+    def cmd_remote_send_clipboard(self):
+        if self.remote is None:
+            self.say(pgettext("remote", "Not connected"))
+            return
+        text = self.clipboard_text() if self.clipboard_text else None
+        if not text:
+            self.say(pgettext("remote", "Unable to send clipboard"))
+            return
+        self.remote.push_clipboard(text)
+        self.say(pgettext("remote", "Clipboard sent"))
+
     def cmd_restart(self):
         import os
         import sys
@@ -1079,6 +1148,9 @@ class ScreenReader:
         """A key press; True when the screen reader used it (the app does not get it)."""
         self.last_key = gesture
         self._last_key_time = time.monotonic()
+        remote = self.remote
+        if remote is not None and remote.sending_keys and gesture and gesture != "nvda+f11":
+            return remote.send_gesture(gesture) or True       # every key goes to the other computer
         if self.pass_next and gesture not in ("", "control"):
             self.pass_next = False
             return False
@@ -1623,6 +1695,7 @@ class ScreenReader:
             Action(_label("&Save configuration"), lambda: (self.save_settings(), self.say(_("Configuration saved")))),
             Action(_label("&Revert to saved configuration"), self.cmd_revert_configuration),
             Action(_label("Python Console"), self.cmd_python_console),
+            Action(_label(pgettext("remote", "R&emote Access")), self._open_remote),
             Action("~/Library/Application Support/nvda-mac", self.cmd_open_config_directory),
             Action(_("Restart NVDA"), self.cmd_restart),
             Action(_label("E&xit"), self.cmd_quit),

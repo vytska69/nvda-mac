@@ -244,6 +244,14 @@ Braille input: type on the display's braille keys and the text goes to the focus
 back with the input table (NVDA+N › Input table). Uncontracted tables type each cell at once;
 contracted ones type the word on Space. Dot 7 erases, dot 8 is Enter.
 
+### Remote Access
+
+NVDA's Remote Access, compatible with NVDA on Windows and the nvdaremote.com relay: NVDA+N › Remote
+Access, choose the mode (control another computer, be controlled, or host a relay on this Mac),
+the host and the key, Enter connects. While controlling, NVDA+F11 sends the keyboard to the other
+computer (Caps Lock / Control+Option become its NVDA key) and back; its speech, tones, braille and
+clipboard come here. NVDA+Shift+Command+C sends the clipboard.
+
 ### Configuration profiles and gestures
 
 Settings live in `~/Library/Application Support/nvda-mac/nvda.json`. NVDA+N › Configuration

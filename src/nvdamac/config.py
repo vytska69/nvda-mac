@@ -42,6 +42,7 @@ DEFAULTS = {
         "reportColor": False, "reportSpellingErrors": True, "reportHeadings": True, "reportLinks": True,
         "reportLists": True, "reportTables": True, "reportLandmarks": True, "reportGraphics": True,
     },
+    "remote": {"host": "nvdaremote.com", "port": 6837, "key": "", "mode": "master"},
     "reviewCursor": {"followFocus": True, "followCaret": True},
     "ocr": {"labelUnlabeledControls": True,       # read an unlabeled button's picture text, as VoiceOver
             "autoRecognizeInaccessible": True},   # read windows that expose nothing with OCR

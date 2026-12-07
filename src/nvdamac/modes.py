@@ -461,3 +461,56 @@ class PythonConsole(Modal):
             self.line += char
             self.speak_char(char)
         return True
+
+
+class RemoteConnect(Modal):
+    """NVDA's Connect to Another Computer dialog, spoken: Up/Down between host, key and mode, type
+    to change the host or key, Left/Right for the mode (control another computer, be controlled,
+    or host a relay here), Enter connects, Escape cancels."""
+
+    MODES = ("master", "slave", "local")
+
+    def __init__(self, say, speak_char: Callable[[str], None], settings: dict, connect: Callable[[dict], None]):
+        super().__init__(say)
+        self.speak_char, self.connect = speak_char, connect
+        self.values = {"host": settings.get("host", ""), "key": settings.get("key", ""),
+                       "mode": settings.get("mode", "master")}
+        self.fields = ("mode", "host", "key")
+        self.pos = 0
+        say(f"{pgettext('remote', 'Connect to Another Computer')} {self._item()}")
+
+    def _mode_name(self, mode: str) -> str:
+        return {"master": pgettext("remote", "Controlling remote computer"),
+                "slave": pgettext("remote", "Connected as controlled computer"),
+                "local": "localhost"}[mode]
+
+    def _item(self) -> str:
+        field = self.fields[self.pos]
+        if field == "mode":
+            return self._mode_name(self.values["mode"])
+        label = {"host": _label("&Host:"), "key": _label("&Key:")}[field]
+        return f"{label} {self.values[field]}"
+
+    def handle(self, gesture: str, char: str) -> bool:
+        field = self.fields[self.pos]
+        if gesture == "escape":
+            self.closed = True
+        elif gesture in ("downArrow", "upArrow", "tab", "shift+tab"):
+            step = 1 if gesture in ("downArrow", "tab") else -1
+            self.pos = (self.pos + step) % len(self.fields)
+            self.say(self._item())
+        elif field == "mode" and gesture in ("leftArrow", "rightArrow"):
+            i = self.MODES.index(self.values["mode"])
+            self.values["mode"] = self.MODES[(i + (1 if gesture == "rightArrow" else -1)) % len(self.MODES)]
+            self.say(self._item())
+        elif gesture == "enter":
+            self.closed = True
+            self.connect(dict(self.values))
+        elif field != "mode" and gesture in ("backspace", "delete"):
+            if self.values[field]:
+                self.speak_char(self.values[field][-1])
+                self.values[field] = self.values[field][:-1]
+        elif field != "mode" and len(char) == 1 and char.isprintable():
+            self.values[field] += char
+            self.speak_char(char)
+        return True

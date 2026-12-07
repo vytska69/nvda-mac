@@ -1044,3 +1044,42 @@ def test_math_is_read_as_words():
         r.handle_key("rightArrow")
     r.handle_key("enter")
     assert r.virtual_document and "  x squared" in r.buffer.text
+
+
+def test_remote_access_leader_and_follower_through_a_relay(tmp_path, monkeypatch):
+    import time as _t
+    import pytest
+    from nvdamac import remote
+    monkeypatch.setenv("NVDAMAC_CONFIG_DIR", str(tmp_path))
+    assert remote.key_events("nvda+t")[0] == {"vk_code": 0x2D, "extended": True, "pressed": True}
+    try:
+        relay = remote.Relay("secret", port=0, cert_dir=tmp_path)
+    except Exception as e:
+        pytest.skip(f"no openssl: {e}")
+
+    def wait(cond):
+        end = _t.time() + 10
+        while not cond() and _t.time() < end:
+            _t.sleep(0.05)
+        assert cond()
+
+    follower, f_speech = reader()
+    pressed = []
+    follower.send_key = pressed.append
+    leader, l_speech = reader()
+    follower.conf["remote"].update(port=relay.port)
+    leader.conf["remote"].update(port=relay.port)
+    follower.remote_connect({"host": "127.0.0.1", "key": "secret", "mode": "slave"})
+    wait(lambda: "Connected as controlled computer" in f_speech.spoken)
+    leader.remote_connect({"host": "127.0.0.1", "key": "secret", "mode": "master"})
+    wait(lambda: follower.remote.peers and leader.remote.peers)
+    leader.handle_key("nvda+f11")
+    assert l_speech.spoken[-1] == "Controlling remote computer"
+    assert leader.handle_key("nvda+t")
+    wait(lambda: pressed == ["nvda+t"])
+    follower.say("Untitled - Notepad")
+    wait(lambda: "Untitled - Notepad" in l_speech.spoken)
+    leader.handle_key("nvda+f11")
+    assert l_speech.spoken[-1] == "Controlling local computer"
+    leader.cmd_remote_disconnect(); follower.cmd_remote_disconnect()
+    relay.close()
