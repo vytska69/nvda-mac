@@ -51,7 +51,8 @@ def step(label, key, expect=None, wait=1.5, **mods):
     time.sleep(wait)
     said, _ = spoken_since(mark)
     text = " | ".join(said)
-    ok = expect is None or any(expect.lower() in s.lower() for s in said)
+    wanted = expect if isinstance(expect, tuple) else (expect,)
+    ok = expect is None or any(w.lower() in s.lower() for w in wanted for s in said)
     print(f"{'ok  ' if ok else 'FAIL'} {label:<38} -> {text}", flush=True)
     if not ok:
         failures.append(f"{label}: expected {expect!r}, NVDA said {text!r}")
@@ -164,7 +165,8 @@ def main():
     step("up: back", "up", "Speech 2 of 17")
     step("tab: Synthesizer", "tab", "Synthesizer")
     step("tab: Change...", "tab", "Change")
-    step("tab: Voice", "tab", "Voice")
+    # --no-speech has no voices: the next control is Language/Voice with a synthesizer, else Rate.
+    step("tab: Language, Voice or Rate", "tab", ("Language", "Voice", "Rate"))
     step("down: changes the voice", "down")
     step("control+tab: next category", "tab", "Braille", control=True)
     step("escape: Cancel", "escape")
