@@ -163,6 +163,9 @@ TEXT_ROLES = ("AXTextField", "AXTextArea", "AXComboBox", "AXSearchField")
 def _translate_all() -> None:
     """Never called: lists messages for tools/import_nvda_locale.py."""
     _("Browse mode"); _("Focus mode"); _("No focus"); _("No next"); _("No previous")
+    _("V&olume"); _("&Inflection"); _("&Language"); _("&Voice"); _("V&ariant"); _("&Rate"); _("Rate boos&t")
+    _("&Pitch"); _("Exit"); _("Restart"); _("Restart with debug logging enabled"); _("default")
+    _("Restart with add-ons disabled and debug logging enabled"); _("What would you like to &do?")
     _("No objects inside"); _("NVDA started"); _("Exit NVDA"); pgettext("speechModes", "off")
     pgettext("speechModes", "talk"); _("Speech mode {mode}"); _("Symbol level %s")
     _("Speak typed characters {mode}"); _("on"); _("off"); _("Refreshed")
@@ -668,24 +671,25 @@ class ScreenReader(MoreCommands):
             self.say(_("Copied to clipboard"))
             self._review_mark = None
 
-    def _synth_settings(self) -> list:
-        settings = [("Rate", lambda: getattr(self.speech, "rate", None) if getattr(self.speech, "rate", None) is not None else 0.5,
-                     lambda v: (self.speech.set_rate(v), self.conf["speech"].__setitem__("rate", v)))]
-        voices = []
-        try:
-            voices = [v[0] for v in type(self.speech).voices()]
-        except Exception:
-            pass
-        if voices:
-            settings.append(("Voice", lambda: self.conf["speech"]["voice"],
-                             lambda v: (self.speech.set_voice(v), self.conf["speech"].__setitem__("voice", v))))
-        return settings, voices
+    def _synth_controls(self) -> list:
+        """NVDA's synth settings ring: the synthesizer's own settings, as in the Speech category
+        (Language, Voice, Variant, Rate, Rate boost, Pitch, Volume, Inflection, whichever it has)."""
+        from .settings import Button, Text, panels
+        out = []
+        for control in panels(self)[1].controls:
+            if isinstance(control, (Text, Button)):
+                continue
+            if control.label.startswith("Automatic language"):
+                break
+            out.append(control)
+        return out
 
     def _speak_synth_setting(self):
-        settings, _voices = self._synth_settings()
-        name, get, _set = settings[self._synth_setting % len(settings)]
-        value = get()
-        self.say(f"{_(name)} {int(value * 100) if isinstance(value, float) else str(value or '').split('.')[-1]}")
+        controls = self._synth_controls()
+        if not controls:
+            return
+        control = controls[self._synth_setting % len(controls)]
+        self.say(f"{_(control.label).replace('&', '').rstrip(':')} {control.value_text()}")
 
     def cmd_next_synth_setting(self):
         self._synth_setting += 1
@@ -696,14 +700,17 @@ class ScreenReader(MoreCommands):
         self._speak_synth_setting()
 
     def _change_synth_setting(self, step: int):
-        settings, voices = self._synth_settings()
-        name, get, put = settings[self._synth_setting % len(settings)]
-        value = get()
-        if name == "Rate":
-            put(round(max(0.0, min(1.0, (value or 0.5) + step * 0.05)), 2))
-        elif voices:
-            i = voices.index(value) if value in voices else -1
-            put(voices[max(0, min(len(voices) - 1, i + step))])
+        from .settings import CheckBox, Slider
+        controls = self._synth_controls()
+        if not controls:
+            return
+        control = controls[self._synth_setting % len(controls)]
+        if isinstance(control, CheckBox):
+            control.toggle()
+        elif isinstance(control, Slider):
+            control.change(step * 5)
+        else:
+            control.change(step)
         self._speak_synth_setting()
 
     def cmd_increase_synth_setting(self):

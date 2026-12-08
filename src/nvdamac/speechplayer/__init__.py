@@ -249,6 +249,9 @@ class SpeechPlayerSpeech(BaseSpeech):
 
     supported_settings = ("voice", "rate", "pitch", "volume", "inflection")
 
+    def current_voice(self):
+        return getattr(getattr(self, "engine", None), "voice", None)
+
     def set_pitch(self, value: int) -> None:
         self.pitch = self.engine.pitch = value
 

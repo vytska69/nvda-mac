@@ -74,9 +74,18 @@ class BaseSpeech:
         self.inflection = value
 
     supported_settings = ("voice", "rate", "pitch", "volume")
+    rate_boost = False
 
     def set_rate(self, rate: Optional[float]) -> None:
         self.rate = rate
+
+    def set_rate_boost(self, on: bool) -> None:
+        self.rate_boost = bool(on)
+        self.set_rate(self.rate)
+
+    def current_voice(self) -> Optional[str]:
+        """The identifier of the voice speaking now (the Voice combo box shows it)."""
+        return getattr(self, "voice_id", None)
 
     def speak_lines(self, lines: list[tuple[int, str]], on_line: Callable[[int], None]) -> None:
         """Say all: speaks the lines in turn, calling on_line(i) as each starts (moves the caret)."""
@@ -149,15 +158,32 @@ class Speech(BaseSpeech):
         if self.volume != 100:
             utterance.setVolume_(self.volume / 100)
         if self.rate is not None:
-            utterance.setRate_(self.rate)
+            utterance.setRate_(self._av_rate())
         if pitch is not None:
             utterance.setPitchMultiplier_(pitch)
         if started or done:
             self.callbacks[utterance] = (started, done)
         self.synth.speakUtterance_(utterance)
 
+    supported_settings = ("language", "voice", "rate", "rateBoost", "pitch", "volume")
+
     def voice_language(self) -> Optional[str]:
-        return str(self.voice.language()).replace("-", "_") if self.voice is not None else None
+        voice = self.voice or self.AV.AVSpeechSynthesisVoice.voiceWithLanguage_(None)
+        return str(voice.language()).replace("-", "_") if voice is not None else None
+
+    def current_voice(self) -> Optional[str]:
+        voice = self.voice or self.AV.AVSpeechSynthesisVoice.voiceWithLanguage_(None)
+        return str(voice.identifier()) if voice is not None else None
+
+    def _av_rate(self) -> Optional[float]:
+        """NVDA's rate (0..1) as AVSpeech's: up to the normal fast rate, or with Rate boost up to the
+        fastest the voice can go."""
+        if self.rate is None:
+            return None
+        low, high = self.AV.AVSpeechUtteranceMinimumSpeechRate, self.AV.AVSpeechUtteranceMaximumSpeechRate
+        if self.rate_boost:                     # the fast half of the range, as NVDA's Rate boost
+            low = (low + high) / 2
+        return low + (high - low) * self.rate
 
     def set_voice(self, voice: Optional[str]) -> None:
         AV = self.AV

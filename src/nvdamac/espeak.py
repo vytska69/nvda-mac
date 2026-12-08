@@ -161,6 +161,14 @@ class EspeakSpeech(BaseSpeech):
         else:
             self.voice_name = (voice or "en").replace("_", "-").split("-")[0] if voice else "en"
 
+    def current_voice(self) -> Optional[str]:
+        if "/" in self.voice_name:
+            return self.voice_name
+        for ident, _name, language in self.voices():      # a language: its main voice
+            if language.split("-")[0] == self.voice_name:
+                return ident
+        return None
+
     def voice_language(self) -> Optional[str]:
         if "/" not in self.voice_name:
             return self.voice_name.replace("-", "_")

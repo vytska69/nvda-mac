@@ -402,48 +402,82 @@ def panels(reader: Any) -> list[Panel]:
 
     # Speech (the synthesizer and NVDA's voice settings are on one page here)
     def speech():
-        def voices():
+        """NVDA's Speech category: the synthesizer, then its own settings in NVDA's order (Language,
+        Voice, Variant, Rate, Rate boost, Pitch, Volume, Inflection), each one only if this
+        synthesizer has it, as NVDA's VoiceSettingsPanel builds them from the driver."""
+        speech_obj = reader.speech
+        supported = getattr(speech_obj, "supported_settings", ("voice", "rate"))
+        all_voices = _voices(reader)
+
+        def language_of(ident):
+            for v_ident, _n, lang in all_voices:
+                if v_ident == ident:
+                    return lang
+            return None
+
+        def current_voice():
+            voice = conf["speech"].get("voice")
+            if voice and any(v[0] == voice for v in all_voices):
+                return voice
             try:
-                return [None] + [v[0] for v in type(reader.speech).voices()]
+                return speech_obj.current_voice()
             except Exception:
-                return [None]
+                return None
+
+        def current_language():
+            return conf["speech"].get("synthLanguage") or language_of(current_voice()) or ""
+
+        def voices():
+            ids = [v[0] for v in all_voices]
+            if "language" in supported:
+                lang = current_language()
+                ids = [v[0] for v in all_voices if v[2] == lang] or ids
+            return ids
 
         def voice_name(v):
-            if v is None:
-                return _("User default")
-            for ident, name, *rest in _voices(reader):
+            for ident, name, *rest in all_voices:
                 if ident == v:
-                    return f"{name} {rest[0] if rest else ''}".strip()
-            return str(v).split(".")[-1]
+                    if "language" in supported:
+                        return name                      # the language is its own combo box
+                    return f"{name} ({rest[0]})" if rest and rest[0] and rest[0] not in name else name
+            return str(v).split(".")[-1] if v else _("default")
 
-        supported = getattr(reader.speech, "supported_settings", ("voice", "rate"))
-        variants = list(getattr(type(reader.speech), "variants", lambda: [])()) if "variant" in supported else []
-        rate = Slider(pgettext("synth setting", "&Rate"),
-                      lambda: int(round((conf["speech"].get("rate") if conf["speech"].get("rate") is not None else 0.5) * 100)),
-                      lambda v: reader.set_speech_setting("rate", v), 0, 100, 5)
-        # NVDA's Speech panel: the synthesizer's name, read only, and Change... (Select Synthesizer).
+        def set_language(lang):
+            conf["speech"]["synthLanguage"] = lang
+            # The language's first voice, as a synthesizer's Language setting does.
+            matching = [v[0] for v in all_voices if v[2] == lang]
+            if matching and current_voice() not in matching:
+                reader.set_speech_setting("voice", matching[0])
+
         controls = [
+            # NVDA's Speech panel: the synthesizer's name, read only, and Change... (Select Synthesizer).
             Text("Synthesizer", lambda: synths.NAMES.get(conf["speech"]["synth"], conf["speech"]["synth"]),
                  lambda v: None),
             Button("C&hange...", lambda: reader.open_synthesizer_dialog()),
-            Combo(pgettext("synth setting", "&Voice"), lambda: conf["speech"].get("voice"),
-                  lambda v: reader.set_speech_setting("voice", v), voices, voice_name),
         ]
+        if "language" in supported and all_voices:
+            languages = sorted({v[2] for v in all_voices if v[2]}, key=lambda l: _language_name(l).lower())
+            controls.append(Combo("&Language", current_language, set_language, languages, _language_name))
+        if "voice" in supported and all_voices:
+            controls.append(Combo("&Voice", current_voice, lambda v: reader.set_speech_setting("voice", v),
+                                  voices, voice_name))
+        variants = list(getattr(type(speech_obj), "variants", lambda: [])()) if "variant" in supported else []
         if variants:
-            controls.append(Combo(pgettext("synth setting", "V&ariant"), lambda: conf["speech"].get("variant"),
+            controls.append(Combo("V&ariant", lambda: conf["speech"].get("variant"),
                                   lambda v: reader.set_speech_setting("variant", v), [None] + variants,
                                   lambda v: _("default") if v is None else v.replace("_", " ")))
-        controls.append(rate)
+        controls.append(Slider("&Rate",
+                               lambda: int(round((conf["speech"].get("rate") if conf["speech"].get("rate") is not None
+                                                  else 0.5) * 100)),
+                               lambda v: reader.set_speech_setting("rate", v), 0, 100, 1))
         if "rateBoost" in supported:
-            controls.append(CheckBox(pgettext("synth setting", "Rate boos&t"),
-                                     lambda: bool(conf["speech"].get("rateBoost", False)),
+            controls.append(CheckBox("Rate boos&t", lambda: bool(conf["speech"].get("rateBoost", False)),
                                      lambda v: reader.set_speech_setting("rateBoost", v)))
         for key, label in (("pitch", "&Pitch"), ("volume", "V&olume"), ("inflection", "&Inflection")):
             if key in supported:
                 default = 100 if key == "volume" else 50
-                controls.append(Slider(pgettext("synth setting", label),
-                                       lambda key=key, default=default: conf["speech"].get(key, default),
-                                       lambda v, key=key: reader.set_speech_setting(key, v), 0, 100, 5))
+                controls.append(Slider(label, lambda key=key, default=default: conf["speech"].get(key, default),
+                                       lambda v, key=key: reader.set_speech_setting(key, v), 0, 100, 1))
         controls += [
             check("Automatic language switching (when supported)", "speech", "autoLanguageSwitching", True),
             check("Automatic dialect switching (when supported)", "speech", "autoDialectSwitching", False),
@@ -670,6 +704,22 @@ def panels(reader: Any) -> list[Panel]:
         Panel("Document Formatting", formatting), Panel("Document Navigation", navigation),
         Panel("Remote Access", remote), Panel("Windows OCR", ocr), Panel("Privacy and Security", privacy),
     ]
+
+
+def _language_name(code: str) -> str:
+    """A language code (lt-LT, en_GB) as its name in NVDA's language: "Lithuanian (Lithuania)"."""
+    if not code:
+        return _("default")
+    try:
+        from Foundation import NSLocale
+        from . import i18n
+        locale = NSLocale.localeWithLocaleIdentifier_(i18n.language or "en")
+        name = locale.localizedStringForLocaleIdentifier_(code.replace("-", "_"))
+        if name:
+            return str(name)
+    except Exception:
+        pass
+    return code
 
 
 def _voices(reader) -> list:

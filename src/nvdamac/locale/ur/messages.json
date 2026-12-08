@@ -2,6 +2,7 @@
 "messages": {
 "&Beep for capitals": "بڑے حروف کے لیے بیپ",
 "&Help": "مدد",
+"&Inflection": "گردش آواز",
 "&Maximum number of characters on one line": "ایک سطر میں کریکٹروں کی زیادہ سے زیادہ تعداد",
 "&Number of lines per page": "سطروں کی تعداد فی صفحہ",
 "&Pitch": "اوج",
@@ -22,6 +23,8 @@
 "Report object shortcut &keys": "آبجیکٹ تیز راہ کلید رپورٹ کریں",
 "Say &cap before capitals": "بڑے حروف سے قبل 'بڑے' کہیں",
 "Type the text you wish to find": "متن ٹائپ کریں جو آپ ڈھونڈنا چاہتے ہیں۔",
+"V&ariant": "متغیرہ",
+"V&olume": "صوت",
 "alert": "انتباہ",
 "alignment": "سیدھ",
 "animation": "حرکت اندازی",

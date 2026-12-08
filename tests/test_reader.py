@@ -1382,3 +1382,13 @@ def test_spotlight_results_read_as_list_items():
     r, speech = reader()
     r.focus_changed(results)
     assert speech.spoken[-1] == "System Information list item selected 2 of 2"
+
+
+def test_synth_settings_ring_follows_the_synthesizer():
+    r, speech = reader()
+    r.handle_key("nvda+control+shift+rightArrow")
+    assert speech.spoken[-1] == "Pitch 50"
+    r.handle_key("nvda+control+shift+upArrow")
+    assert speech.spoken[-1] == "Pitch 55" and r.conf["speech"]["pitch"] == 55
+    r.handle_key("nvda+control+shift+leftArrow")
+    assert speech.spoken[-1] == "Rate 50"
