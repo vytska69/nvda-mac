@@ -196,6 +196,7 @@ class Element:
             "bold": any(w in name for w in ("Bold", "Black", "Heavy", "Semibold")),
             "italic": any(w in name for w in ("Italic", "Oblique")),
             "underline": bool(attrs.get("AXUnderline")),
+            "smallCaps": "SmallCaps" in name or name.endswith(("SC", "-SC")) or "Small Caps" in name,
         }
 
     def bounds_for_range(self, start: int, length: int):

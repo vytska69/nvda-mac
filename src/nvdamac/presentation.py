@@ -423,6 +423,8 @@ def formatting_speech(info: dict, previous: Optional[dict], settings: dict, ever
             parts.append(_("superscript"))
         if info.get("subscript"):
             parts.append(_("subscript"))
+    if wanted("reportSmallCaps") and changed("smallCaps") and (info.get("smallCaps") or (previous or {}).get("smallCaps")):
+        parts.append(_("small caps") if info.get("smallCaps") else _("no small caps"))
     if wanted("reportColor") and info.get("color") and changed("color", "background"):
         if info.get("background"):
             parts.append(_("{color} on {backgroundColor}").format(color=color_name(info["color"]),

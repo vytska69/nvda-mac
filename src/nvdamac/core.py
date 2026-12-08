@@ -15,7 +15,7 @@ from .browsemode import Buffer, QUICK_NAV, is_focus_mode_element, web_area_of
 from .modes import Action, Chooser, ElementsList, Find, Menu, Setting, _label
 from .i18n import _, ngettext, pgettext
 from .presentation import descendant_text, join, name_text, object_speech
-from .textreview import caret_speech
+from .textreview import LINE_KEYS, caret_speech
 
 log = logging.getLogger(__name__)
 
@@ -165,7 +165,10 @@ def _translate_all() -> None:
     _("Browse mode"); _("Focus mode"); _("No focus"); _("No next"); _("No previous")
     _("V&olume"); _("&Inflection"); _("&Language"); _("&Voice"); _("V&ariant"); _("&Rate"); _("Rate boos&t")
     _("&Pitch"); _("Exit"); _("Restart"); _("Add-on updates available"); _("Notify"); _("Disabled")
-    _("Stable"); _("Beta"); _("Dev"); _("Any"); _("Restart with debug logging enabled"); _("default")
+    _("Stable"); _("Beta"); _("Dev"); _("Any"); _("Font"); _("Document information"); _("Pages and spacing")
+    _("Table information"); _("Elements"); _("grouping"); _("small caps"); _("no small caps"); _("Styles")
+    _("Both Colors and Styles"); _("Small Caps"); _("&Bookmarks"); _("Cell &borders:")
+    _("Ignore &blank lines for line indentation reporting"); _("Indent tone &duration (ms):"); _("Restart with debug logging enabled"); _("default")
     _("Restart with add-ons disabled and debug logging enabled"); _("What would you like to &do?")
     _("No objects inside"); _("NVDA started"); _("Exit NVDA"); pgettext("speechModes", "off")
     pgettext("speechModes", "talk"); _("Speech mode {mode}"); _("Symbol level %s")
@@ -1573,6 +1576,12 @@ class ScreenReader(MoreCommands):
         self.selections[element] = (new, text)
         speech = caret_speech(text, old, new, self.last_key, old_text,
                               line_of=lambda i: element.line_text(i) or "", char_name=symbols.character)
+        if speech and self.last_key in LINE_KEYS and new[1] == 0:
+            start = text.rfind("\n", 0, new[0]) + 1
+            end = text.find("\n", new[0])
+            indent = self.indentation_speech(text[start:end if end >= 0 else len(text)])
+            if indent:
+                speech = f"{indent} {speech}"
         if speech:
             self.speech.speak(speech, raw=True)
         if self.braille is not None and self.conf["braille"].get("tetherTo", "auto") != "review":
@@ -1747,6 +1756,28 @@ class ScreenReader(MoreCommands):
             return True
         return False
 
+    _indent_cache: Optional[str] = None
+
+    def indentation_speech(self, line: str) -> str:
+        """NVDA's "Line indentation reporting" for a line just moved to: the indentation when it
+        changed (spoken, as a tone, or both), nothing when it is the same as the last line's."""
+        from .textreview import indentation_of, indentation_report
+        fmt = self.conf.get("documentFormatting", {})
+        mode = fmt.get("reportLineIndentation", "off")
+        if mode == "off":
+            return ""
+        if fmt.get("ignoreBlankLinesForRLI", False) and not line.strip():
+            return ""
+        indentation = indentation_of(line)
+        if indentation == self._indent_cache:
+            return ""
+        self._indent_cache = indentation
+        text, frequency = indentation_report(indentation, mode, symbols.character)
+        if frequency and self.speech_mode == "talk":
+            from .addonapi import beep
+            beep(frequency, int(fmt.get("indentToneDuration", 40)))
+        return text
+
     def multi_press_timeout(self) -> float:
         """NVDA's "Multiple key press timeout": how quickly a key pressed again counts as twice."""
         return self.conf["keyboard"].get("multiPressTimeout", 500) / 1000
@@ -1755,6 +1786,9 @@ class ScreenReader(MoreCommands):
 
     def _speak_line_text(self, text: str) -> None:
         self.review = None
+        indent = self.indentation_speech(text) if text is not None else ""
+        if indent:
+            text = f"{indent} {text.lstrip(' ' + chr(9) + chr(160))}".strip()
         if text:
             language = self.line_language()
             if self.conf["speech"].get("reportLanguage", False) and language and language != self._last_language:

@@ -38,6 +38,7 @@ def accelerator(label: str) -> str:
 # Controls ---------------------------------------------------------------------------------------
 class Control:
     kind = ""
+    group = ""                      # the group box it is in (NVDA says "Font grouping" on entering it)
 
     def __init__(self, label: str, get: Callable[[], Any], set: Callable[[Any], None]):
         self.label, self.get, self.set = label, get, set
@@ -198,11 +199,19 @@ class SettingsDialog(Modal):
     def controls(self) -> list:
         return self.panels[self.cat].controls
 
+    _last_group = ""
+
     def _announce(self) -> None:
         if self.pos < 0:
+            self._last_group = ""
             self.say(self._category())
         else:
-            self.say(self.controls[self.pos].spoken())
+            control = self.controls[self.pos]
+            prefix = ""
+            if control.group and control.group != self._last_group:
+                prefix = f"{control.group} {_('grouping')} "
+            self._last_group = control.group
+            self.say(prefix + control.spoken())
 
     def _all_controls(self):
         for panel in self.panels:
@@ -624,33 +633,58 @@ def panels(reader: Any) -> list[Panel]:
 
     # Document Formatting (NVDA's order)
     def formatting():
-        rows = [
+        """NVDA's Document Formatting category, group by group in NVDA's order."""
+        def boxes(group, rows):
+            out = []
+            for label, key, default in rows:
+                c = check(label, "documentFormatting", key, default)
+                c.group = group
+                out.append(c)
+            return out
+
+        def grouped(group, control):
+            control.group = group
+            return control
+        font, info, pages, tables, elements = (_("Font"), _("Document information"), _("Pages and spacing"),
+                                               _("Table information"), _("Elements"))
+        controls = boxes(font, [
             ("&Font name", "reportFontName", False), ("Font &size", "reportFontSize", False),
             ("Font attrib&utes", "reportFontAttributes", False),
             ("Su&perscripts and subscripts", "reportSuperscriptsAndSubscripts", False),
+            ("Small Caps", "reportSmallCaps", False),
             ("E&mphasis", "reportEmphasis", False), ("Highlighted (mar&ked) text", "reportHighlight", True),
-            ("St&yle", "reportStyle", False), ("&Colors", "reportColor", False),
-            ("Commen&ts", "reportComments", True), ("&Editor revisions", "reportRevisions", True),
-            ("Spelling or grammar e&rrors", "reportSpellingErrors", True),
-            ("&Pages", "reportPage", True), ("Line &numbers", "reportLineNumber", False),
+            ("St&yle", "reportStyle", False), ("&Colors", "reportColor", False)])
+        controls += boxes(info, [
+            ("Commen&ts", "reportComments", True), ("&Bookmarks", "reportBookmarks", True),
+            ("&Editor revisions", "reportRevisions", True),
+            ("Spelling or grammar e&rrors", "reportSpellingErrors", True)])
+        controls += boxes(pages, [("&Pages", "reportPage", True), ("Line &numbers", "reportLineNumber", False)])
+        controls.append(grouped(pages, combo(
+            "Line &indentation reporting:", "documentFormatting", "reportLineIndentation", "off",
+            ["off", "speech", "tones", "both"],
+            lambda v: {"off": _("Off"), "speech": _("Speech"), "tones": _("Tones"), "both": _("Both Speech and Tones")}[v])))
+        controls += boxes(pages, [("Ignore &blank lines for line indentation reporting", "ignoreBlankLinesForRLI", False)])
+        controls.append(grouped(pages, slider("Indent tone &duration (ms):", "documentFormatting", "indentToneDuration",
+                                              40, 10, 2000, 10)))
+        controls += boxes(pages, [
             ("&Paragraph indentation", "reportParagraphIndentation", False), ("&Line spacing", "reportLineSpacing", False),
-            ("&Alignment", "reportAlignment", False),
-            ("&Tables", "reportTables", True), ("Cell c&oordinates", "reportTableCellCoords", True),
+            ("&Alignment", "reportAlignment", False)])
+        controls += boxes(tables, [("&Tables", "reportTables", True)])
+        controls.append(grouped(tables, combo(
+            "H&eaders", "documentFormatting", "reportTableHeaders", "rowsAndColumns",
+            ["off", "rows", "columns", "rowsAndColumns"],
+            lambda v: {"off": _("Off"), "rows": _("Rows"), "columns": _("Columns"),
+                       "rowsAndColumns": _("Rows and columns")}[v])))
+        controls += boxes(tables, [("Cell c&oordinates", "reportTableCellCoords", True)])
+        controls.append(grouped(tables, combo(
+            "Cell &borders:", "documentFormatting", "reportCellBorders", "off", ["off", "styles", "colorsAndStyles"],
+            lambda v: {"off": _("Off"), "styles": _("Styles"), "colorsAndStyles": _("Both Colors and Styles")}[v])))
+        controls += boxes(elements, [
             ("&Headings", "reportHeadings", True), ("Lin&ks", "reportLinks", True), ("Link type", "reportLinkType", True),
             ("&Graphics", "reportGraphics", True), ("&Lists", "reportLists", True), ("Block &quotes", "reportBlockQuotes", True),
             ("&Groupings", "reportGroupings", True), ("Lan&dmarks and regions", "reportLandmarks", True),
             ("Arti&cles", "reportArticles", False), ("Fra&mes", "reportFrames", True),
-            ("&Figures and captions", "reportFigures", True), ("&Clickable", "reportClickable", True),
-        ]
-        controls = [check(label, "documentFormatting", key, default) for label, key, default in rows]
-        controls.insert(12, combo("Line &indentation reporting:", "documentFormatting", "reportLineIndentation", "off",
-                                  ["off", "speech", "tones", "both"],
-                                  lambda v: {"off": _("Off"), "speech": _("Speech"), "tones": _("Tones"),
-                                             "both": _("Both Speech and Tones")}[v]))
-        controls.insert(19, combo("H&eaders", "documentFormatting", "reportTableHeaders", "rowsAndColumns",
-                                  ["off", "rows", "columns", "rowsAndColumns"],
-                                  lambda v: {"off": _("Off"), "rows": _("Rows"), "columns": _("Columns"),
-                                             "rowsAndColumns": _("Rows and columns")}[v]))
+            ("&Figures and captions", "reportFigures", True), ("&Clickable", "reportClickable", True)])
         controls.append(check("Report formatting chan&ges after the cursor (can cause a lag)", "documentFormatting",
                               "detectFormatAfterCursor", False))
         return controls

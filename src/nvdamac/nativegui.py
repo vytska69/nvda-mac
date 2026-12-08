@@ -483,7 +483,12 @@ class Dialog:
             return f"{plain(_('&Categories:'))} {_('list')} {self.category_text()}"
         thing = self.views.get(key(view))
         if isinstance(thing, Control):
-            return thing.spoken()
+            prefix = ""
+            if thing.group and thing.group != getattr(self, "last_group", ""):
+                prefix = f"{thing.group} {_('grouping')} "      # entering a group box, as NVDA says
+            self.last_group = thing.group
+            return prefix + thing.spoken()
+        self.last_group = ""
         if isinstance(thing, str):
             return thing
         log.info("no description for %s", type(view).__name__)

@@ -76,5 +76,42 @@ def caret_speech(text: str, old: Optional[tuple[int, int]], new: tuple[int, int]
     return None
 
 
+_INDENT_RUN = None
+
+
+def indentation_of(line: str) -> str:
+    """The blank characters a line starts with."""
+    return line[:len(line) - len(line.lstrip(" \t\xa0"))]
+
+
+def indentation_report(indentation: str, mode: str, char_name: Callable[[str], str]):
+    """NVDA's line indentation reporting (speech.getIndentationSpeech): what to say ("tab", "4
+    space", "no indent") and the tone's pitch (220 Hz up a quarter tone per space), by the mode
+    "speech", "tones" or "both". Returns (text, frequency or None)."""
+    import re
+    global _INDENT_RUN
+    if _INDENT_RUN is None:
+        _INDENT_RUN = re.compile(r"(\s)\1*")
+    speak, tones = mode in ("speech", "both"), mode in ("tones", "both")
+    if not indentation:
+        return (_("no indent") if speak else ""), (220.0 if tones else None)
+    indentation = indentation.replace("\xa0", " ")
+    parts, quarter_tones = [], 0
+    for m in _INDENT_RUN.finditer(indentation):
+        raw = m.group()
+        symbol = char_name(raw[0])
+        count = len(raw)
+        parts.append(raw if symbol == raw[0] else (symbol if count == 1 else f"{count} {symbol}"))
+        quarter_tones += count * 4 if raw[0] == "\t" else count
+    frequency = None
+    if tones:
+        if quarter_tones <= 72:
+            frequency = 220 * 2 ** (quarter_tones / 24.0)
+        else:
+            speak = True                      # too many to hear as a tone: said instead
+    return (" ".join(parts) if speak else ""), frequency
+
+
 def _translate_all() -> None:
+    _("no indent")
     _("selected %s"); _("selection removed")

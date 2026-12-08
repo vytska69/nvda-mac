@@ -1221,7 +1221,7 @@ def test_nvda_key_combinations_keep_control():
     r.handle_key("nvda+control+d")
     assert speech.spoken[-1].endswith("Document Formatting 13 of 17")
     r.handle_key("tab")
-    assert speech.spoken[-1] == "Font name check box not checked"
+    assert speech.spoken[-1] == "Font grouping Font name check box not checked"
     r.handle_key("space")
     assert speech.spoken[-1] == "checked" and r.conf["documentFormatting"]["reportFontName"] is True
     r.handle_key("enter")                     # OK keeps it
@@ -1392,3 +1392,21 @@ def test_synth_settings_ring_follows_the_synthesizer():
     assert speech.spoken[-1] == "Pitch 55" and r.conf["speech"]["pitch"] == 55
     r.handle_key("nvda+control+shift+leftArrow")
     assert speech.spoken[-1] == "Rate 50"
+
+
+def test_line_indentation_reporting():
+    """NVDA's Line indentation reporting: said when it changes, as NVDA says it."""
+    from nvdamac.textreview import indentation_report
+    from nvdamac import symbols
+    assert indentation_report("    ", "speech", symbols.character)[0] == "4 space"
+    assert indentation_report("\t", "speech", symbols.character)[0] == "tab"
+    assert indentation_report("", "speech", symbols.character)[0] == "no indent"
+    text, freq = indentation_report("  ", "tones", symbols.character)
+    assert text == "" and abs(freq - 220 * 2 ** (2 / 24)) < 0.01
+    r, speech = reader()
+    r.conf["documentFormatting"]["reportLineIndentation"] = "speech"
+    assert r.indentation_speech("    if x:") == "4 space"
+    assert r.indentation_speech("    y = 1") == ""                 # same as the line before: nothing
+    assert r.indentation_speech("z") == "no indent"
+    r.conf["documentFormatting"]["ignoreBlankLinesForRLI"] = True
+    assert r.indentation_speech("") == ""
