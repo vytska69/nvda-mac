@@ -417,6 +417,7 @@ def panels(reader: Any) -> list[Panel]:
             return str(v).split(".")[-1]
 
         supported = getattr(reader.speech, "supported_settings", ("voice", "rate"))
+        variants = list(getattr(type(reader.speech), "variants", lambda: [])()) if "variant" in supported else []
         rate = Slider(pgettext("synth setting", "&Rate"),
                       lambda: int(round((conf["speech"].get("rate") if conf["speech"].get("rate") is not None else 0.5) * 100)),
                       lambda v: reader.set_speech_setting("rate", v), 0, 100, 5)
@@ -427,8 +428,16 @@ def panels(reader: Any) -> list[Panel]:
             Button("C&hange...", lambda: reader.open_synthesizer_dialog()),
             Combo(pgettext("synth setting", "&Voice"), lambda: conf["speech"].get("voice"),
                   lambda v: reader.set_speech_setting("voice", v), voices, voice_name),
-            rate,
         ]
+        if variants:
+            controls.append(Combo(pgettext("synth setting", "V&ariant"), lambda: conf["speech"].get("variant"),
+                                  lambda v: reader.set_speech_setting("variant", v), [None] + variants,
+                                  lambda v: _("default") if v is None else v.replace("_", " ")))
+        controls.append(rate)
+        if "rateBoost" in supported:
+            controls.append(CheckBox(pgettext("synth setting", "Rate boos&t"),
+                                     lambda: bool(conf["speech"].get("rateBoost", False)),
+                                     lambda v: reader.set_speech_setting("rateBoost", v)))
         for key, label in (("pitch", "&Pitch"), ("volume", "V&olume"), ("inflection", "&Inflection")):
             if key in supported:
                 default = 100 if key == "volume" else 50
@@ -634,8 +643,8 @@ def panels(reader: Any) -> list[Panel]:
                   lambda v: _("automatically") if v == "auto" else v),
             check("Periodically &refresh recognized content", "ocr", "autoRefresh", False),
             check("Automatically say all on result", "ocr", "autoSayAllOnResult", False),
-            check("Read unlabeled buttons from their picture", "ocr", "labelUnlabeledControls", True),
-            check("Read windows that show nothing to screen readers", "ocr", "autoRecognizeInaccessible", True),
+            check("Read unlabeled buttons from their picture", "ocr", "labelUnlabeledControls", False),
+            check("Read windows that show nothing to screen readers", "ocr", "autoRecognizeInaccessible", False),
         ]
 
     def privacy():

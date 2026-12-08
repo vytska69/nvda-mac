@@ -553,6 +553,7 @@
 "data item": "tietokohde",
 "date edit": "päivämäärän syöttökenttä",
 "debug": "vianmääritys",
+"default": "oletus",
 "definition": "määritelmä",
 "defunct": "ei enää käytössä",
 "delayed character descriptions off": "Merkkien foneettinen lukeminen pois",

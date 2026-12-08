@@ -100,7 +100,8 @@ class EspeakSpeech(BaseSpeech):
             with LOCK:
                 # The phonemizer may have changed the voice or the callback since: set ours again.
                 self.lib.espeak_SetSynthCallback(self._callback)
-                self.lib.espeak_SetVoiceByName(self.voice_name.encode())
+                if self.lib.espeak_SetVoiceByName(self._voice_spec()) != 0:
+                    self.lib.espeak_SetVoiceByName(self.voice_name.encode())
                 for param, value in self.params.items():
                     self.lib.espeak_SetParameter(param, value, 0)
                 self.lib.espeak_Synth(data, len(data) + 1, 0, POS_CHARACTER, 0, espeakCHARS_UTF8 | espeakSSML,
@@ -154,12 +155,32 @@ class EspeakSpeech(BaseSpeech):
             return sum(len(x) for x in self.samples if isinstance(x, bytes)) // 2 + len(self.pending) // 2
 
     def set_voice(self, voice: Optional[str]) -> None:
-        self.voice_name = (voice or "en").replace("_", "-").split("-")[0] if voice else "en"
+        """A voice from voices() (an eSpeak identifier such as "gmw/en-GB-x-rp"), or a language."""
+        if voice and "/" in voice:
+            self.voice_name = voice
+        else:
+            self.voice_name = (voice or "en").replace("_", "-").split("-")[0] if voice else "en"
+
+    def set_variant(self, variant: Optional[str]) -> None:
+        """NVDA's eSpeak Variant: a sound of the voice (Adam, Alicia, Klatt, ...); None is eSpeak's own."""
+        self.variant = variant or None
+
+    def set_rate_boost(self, on: bool) -> None:
+        self.rate_boost = bool(on)
+        self.set_rate(self.rate)
+
+    def _voice_spec(self) -> bytes:
+        variant = getattr(self, "variant", None)
+        return (self.voice_name + (f"+{variant}" if variant else "")).encode()
 
     def _param(self, param: int, value: int) -> None:
         self.params[param] = int(value)
 
-    supported_settings = ("voice", "rate", "pitch", "volume")
+    supported_settings = ("voice", "variant", "rate", "rateBoost", "pitch", "volume", "inflection")
+
+    def set_inflection(self, value: int) -> None:
+        self.inflection = value
+        self._param(6, value)                                  # espeakRANGE: NVDA's inflection
 
     def set_pitch(self, value: int) -> None:
         self.pitch = value
@@ -172,6 +193,8 @@ class EspeakSpeech(BaseSpeech):
     def set_rate(self, rate: Optional[float]) -> None:
         self.rate = rate
         wpm = int(80 + (rate if rate is not None else 0.5) * 370)     # 0..1 -> 80..450 words a minute
+        if getattr(self, "rate_boost", False):
+            wpm = min(1100, wpm * 3)                           # NVDA's Rate boost: up to three times
         self._param(espeakRATE, wpm)
 
     def set_balance(self, side: str) -> None:
@@ -205,7 +228,79 @@ class EspeakSpeech(BaseSpeech):
 
     @staticmethod
     def voices():
-        return []
+        """eSpeak NG's voices as NVDA lists them: (identifier, name, language)."""
+        try:
+            return _list_voices()
+        except Exception:
+            log.debug("eSpeak voices", exc_info=True)
+            return []
+
+    @staticmethod
+    def variants() -> list:
+        """The variants (espeak-ng-data/voices/!v), as NVDA's Variant combo box."""
+        try:
+            folder = _data_folder()
+            if not folder:
+                return []
+            vdir = os.path.join(folder, "voices", "!v")
+            names = []
+            for name in sorted(os.listdir(vdir)):
+                if os.path.isfile(os.path.join(vdir, name)):
+                    names.append(name)
+            return names
+        except Exception:
+            log.debug("eSpeak variants", exc_info=True)
+            return []
+
+
+class _Voice(ctypes.Structure):
+    _fields_ = [("name", ctypes.c_char_p), ("languages", ctypes.c_char_p), ("identifier", ctypes.c_char_p),
+                ("gender", ctypes.c_ubyte), ("age", ctypes.c_ubyte), ("variant", ctypes.c_ubyte),
+                ("xx1", ctypes.c_ubyte), ("score", ctypes.c_int), ("spare", ctypes.c_void_p)]
+
+
+def _library():
+    path = find_library()
+    if not path:
+        raise RuntimeError("eSpeak NG not found")
+    lib = ctypes.CDLL(path)
+    initialize(lib)
+    return lib
+
+
+def _list_voices() -> list:
+    lib = _library()
+    lib.espeak_ListVoices.restype = ctypes.POINTER(ctypes.POINTER(_Voice))
+    lib.espeak_ListVoices.argtypes = [ctypes.c_void_p]
+    with LOCK:
+        array = lib.espeak_ListVoices(None)
+        found = []
+        i = 0
+        while array and array[i]:
+            voice = array[i].contents
+            # languages: a priority byte, then the language name, then 0 (repeated): the first one.
+            raw = ctypes.string_at(voice.languages, 64) if voice.languages else b""
+            language = raw[1:].split(b"\0")[0].decode("utf-8", "replace") if raw else ""
+            ident = (voice.identifier or b"").decode("utf-8", "replace")
+            name = (voice.name or b"").decode("utf-8", "replace")
+            if ident and not ident.startswith("mb/"):          # MBROLA voices need MBROLA itself
+                found.append((ident, name, language))
+            i += 1
+    return sorted(found, key=lambda v: v[1].lower())
+
+
+def _data_folder() -> Optional[str]:
+    """Where espeak-ng-data is (inside the app, or eSpeak's own)."""
+    from . import bundle
+    inside = bundle.path("espeak-ng-data")
+    if inside:
+        return inside
+    lib = _library()
+    lib.espeak_Info.restype = ctypes.c_char_p
+    lib.espeak_Info.argtypes = [ctypes.POINTER(ctypes.c_char_p)]
+    path = ctypes.c_char_p()
+    lib.espeak_Info(ctypes.byref(path))
+    return path.value.decode() if path.value else None
 
 
 def _main(func) -> None:

@@ -327,6 +327,11 @@ class ScreenReader(MoreCommands):
             for key, default in (("pitch", 50), ("volume", 100), ("inflection", 50)):
                 if speech_conf.get(key, default) != getattr(self.speech, key, default):
                     getattr(self.speech, f"set_{key}", lambda v: None)(speech_conf.get(key, default))
+            if speech_conf.get("variant") != getattr(self.speech, "variant", None) and hasattr(self.speech, "set_variant"):
+                self.speech.set_variant(speech_conf.get("variant"))
+            if bool(speech_conf.get("rateBoost", False)) != getattr(self.speech, "rate_boost", False) \
+                    and hasattr(self.speech, "set_rate_boost"):
+                self.speech.set_rate_boost(speech_conf.get("rateBoost", False))
             self.speech.say_cap = speech_conf.get("sayCapForCapitals", False)
             self.speech.beep_caps = speech_conf.get("beepForCapitals", False)
             self.speech.cap_pitch_change = speech_conf.get("capPitchChange", 30)
@@ -1474,7 +1479,7 @@ class ScreenReader(MoreCommands):
     def _label_unlabeled(self, element: Any) -> None:
         """A control with no name: its picture is recognised and the text read (as VoiceOver's screen
         recognition does for unlabeled buttons)."""
-        if not self.conf.get("ocr", {}).get("labelUnlabeledControls", True) or self.ocr_element is None \
+        if not self.conf.get("ocr", {}).get("labelUnlabeledControls", False) or self.ocr_element is None \
                 or not self._can_capture():
             return
         if element.role not in ("AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton",
@@ -1500,6 +1505,8 @@ class ScreenReader(MoreCommands):
         from .system import meaningful_count
         if window is None or self.app_name in self._warned_inaccessible:
             return
+        if not self.conf.get("ocr", {}).get("autoRecognizeInaccessible", False):
+            return                        # off by default: no talk of OCR unless it is wanted
         if meaningful_count(window) > 0:
             return
         if not recheck and self.call_later is not None:
@@ -1510,7 +1517,7 @@ class ScreenReader(MoreCommands):
             return
         self._warned_inaccessible = self._warned_inaccessible | {self.app_name}
         self.speech.speak(_("This app shows nothing to screen readers. NVDA+R reads the screen."), interrupt=False)
-        if self.conf.get("ocr", {}).get("autoRecognizeInaccessible", True) and self.ocr_recognize is not None \
+        if self.ocr_recognize is not None \
                 and self._can_capture():
             self.navigator = window
             self.cmd_ocr()
@@ -2179,7 +2186,8 @@ class ScreenReader(MoreCommands):
             self.speech.set_rate(conf["rate"])
             return
         conf[key] = value
-        getattr(self.speech, f"set_{key}", lambda v: None)(value)
+        setter = {"rateBoost": "set_rate_boost"}.get(key, f"set_{key}")
+        getattr(self.speech, setter, lambda v: None)(value)
 
     def _voice_dict(self) -> str:
         from . import speechdict

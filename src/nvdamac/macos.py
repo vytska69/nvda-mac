@@ -122,6 +122,11 @@ class Apps(NSObject):
             self.reader.app_activated(element, app.localizedName() or "", module)
         focus = element.get("AXFocusedUIElement")
         if focus is not None:
+            if focus.role in ("AXOutline", "AXTable", "AXList"):
+                # Some apps (System Settings) report their sidebar as focused when they come to the front
+                # while the keyboard is not really there yet: the arrows did nothing until Tab. Give it
+                # the keyboard for real.
+                focus.set("AXFocused", True)
             self.reader.focus_changed(focus)
         elif announce:
             window = element.get("AXFocusedWindow") or element.get("AXMainWindow")

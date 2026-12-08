@@ -13,6 +13,7 @@ import pathlib
 log = logging.getLogger(__name__)
 
 DEFAULTS = {
+    "schemaVersion": 2,
     "general": {"language": "auto"},
     "profileTriggers": {},          # app name (lower case) -> profile name
     "speech": {
@@ -48,8 +49,8 @@ DEFAULTS = {
     },
     "remote": {"host": "nvdaremote.com", "port": 6837, "key": "", "mode": "master"},
     "reviewCursor": {"followFocus": True, "followCaret": True},
-    "ocr": {"labelUnlabeledControls": True,       # read an unlabeled button's picture text, as VoiceOver
-            "autoRecognizeInaccessible": True},   # read windows that expose nothing with OCR
+    "ocr": {"labelUnlabeledControls": False,      # read an unlabeled button's picture text (off, as NVDA)
+            "autoRecognizeInaccessible": False},  # read windows that expose nothing with OCR (off)
 }
 
 
@@ -68,10 +69,21 @@ def _merge(base: dict, override: dict) -> dict:
     return out
 
 
+def _migrate(saved: dict) -> dict:
+    """Settings saved by older versions: OCR on its own (unlabeled buttons, windows that show nothing)
+    is off now, as in NVDA, where recognition runs only when asked for (NVDA+R)."""
+    if saved.get("schemaVersion", 0) < 2:
+        ocr = saved.setdefault("ocr", {})
+        ocr["labelUnlabeledControls"] = False
+        ocr["autoRecognizeInaccessible"] = False
+        saved["schemaVersion"] = 2
+    return saved
+
+
 def load() -> dict:
     p = path()
     try:
-        return _merge(DEFAULTS, json.loads(p.read_text(encoding="utf-8")))
+        return _merge(DEFAULTS, _migrate(json.loads(p.read_text(encoding="utf-8"))))
     except FileNotFoundError:
         return copy.deepcopy(DEFAULTS)
     except (OSError, ValueError) as e:

@@ -9,7 +9,7 @@ import time
 
 import Quartz as Q
 
-KEYS = {"right": 124, "left": 123, "tab": 48, "down": 125, "up": 126, "escape": 53, "return": 36, "s": 1, "v": 9, "n": 45, "space": 49,
+KEYS = {"s": 1, "right": 124, "left": 123, "tab": 48, "down": 125, "up": 126, "escape": 53, "return": 36, "s": 1, "v": 9, "n": 45, "space": 49,
         "f18": 79}
 LOG = os.path.join(tempfile.mkdtemp(), "nvda.out")
 
@@ -97,6 +97,38 @@ def finder_icon_view():
     subprocess.run(["osascript", "-e", 'tell application "Finder" to close every window'])
 
 
+def spotlight():
+    """Spotlight: its search field and results must be read."""
+    print("== Spotlight", flush=True)
+    KEYS.update({"cmd_space": 49, "y": 16, "t": 17, "e": 14, "m": 46})
+    mark = lines_count()
+    _event(55, True, Q.kCGEventFlagMaskCommand)                 # Command down
+    _event(49, True, Q.kCGEventFlagMaskCommand)
+    _event(49, False, Q.kCGEventFlagMaskCommand)
+    _event(55, False, 0)
+    time.sleep(2.5)
+    said, _ = spoken_since(mark)
+    print(f"     Command+Space -> {' | '.join(said)}", flush=True)
+    for ch in ("s", "y", "s", "t", "e", "m"):
+        post(ch)
+        time.sleep(0.3)
+    time.sleep(2)
+    said, _ = spoken_since(mark)
+    print(f"     typed 'system' -> {' | '.join(said[-6:])}", flush=True)
+    step("down: a result", "down", None, wait=2)
+    step("down: next result", "down", None, wait=2)
+    from nvdamac.ax import Element
+    focus = Element.system_wide().get("AXFocusedUIElement")
+    print("     focused element:", flush=True)
+    if focus is not None:
+        dump_element(focus)
+        parent = focus.get("AXParent")
+        if parent is not None:
+            print("     its parent:", flush=True)
+            dump_element(parent, budget=[40])
+    step("escape", "escape")
+
+
 def main():
     env = dict(os.environ, NVDAMAC_CONFIG_DIR=tempfile.mkdtemp())
     out = open(LOG, "w")
@@ -152,6 +184,7 @@ def main():
     step("escape", "escape")
 
     finder_icon_view()
+    spotlight()
 
     print("== Exit NVDA (NVDA+Q)", flush=True)
     KEYS["q"] = 12

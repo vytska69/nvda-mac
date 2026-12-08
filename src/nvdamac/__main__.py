@@ -280,6 +280,9 @@ def _probe_synth(name: str, language: str) -> int:
     faulthandler.enable()                       # where a crash happens goes to the parent's log
     from . import synth
     speech = synth.make(name, None, None, "some", language)
+    output = getattr(speech, "output", None)
+    if output is not None:
+        output.gains = (0.0, 0.0)              # the trial makes sound through the real path, inaudibly
     speech.speak("a", raw=True)
     end = time.monotonic() + 5
     while speech.last_audio == 0 and time.monotonic() < end:

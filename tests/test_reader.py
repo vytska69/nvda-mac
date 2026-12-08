@@ -843,6 +843,9 @@ def test_terminal_output_inaccessible_windows_and_ocr_clicks():
     r.ocr_recognize = lambda element: [OcrLine("Start game", lambda s, n: (100 + s, 50)), OcrLine("Quit")]
     r.app_name = "somegame"
     r.check_accessible(Fake("AXWindow", [Fake("AXGroup")]))
+    assert not any("shows nothing" in t for t in speech.spoken[-3:])     # off by default, as NVDA
+    r.conf["ocr"]["autoRecognizeInaccessible"] = True
+    r.check_accessible(Fake("AXWindow", [Fake("AXGroup")]))
     assert any("shows nothing to screen readers" in t for t in speech.spoken[-3:]) and r.virtual_document
     r.handle_key("rightArrow"); r.handle_key("rightArrow"); r.handle_key("rightArrow")
     r.handle_key("rightArrow"); r.handle_key("rightArrow"); r.handle_key("rightArrow")
