@@ -119,9 +119,17 @@ def _is_file_icon(element: Any) -> bool:
     return element.role == "AXImage" and bool(element.get("AXFilename"))
 
 
+def _is_collection_item(element: Any) -> bool:
+    """An item of a SwiftUI collection (Spotlight's results): a cell in a section of a list."""
+    if element.role != "AXCell":
+        return False
+    parent = element.get("AXParent")
+    return parent is not None and parent.subrole in ("AXSectionList", "AXCollectionList")
+
+
 def role_text(element: Any) -> str:
     role, subrole = element.role, element.subrole
-    if _is_file_icon(element):
+    if _is_file_icon(element) or _is_collection_item(element):
         return _("list item")
     landmark = LANDMARKS.get(subrole)
     if landmark:
@@ -266,7 +274,9 @@ def state_texts(element: Any) -> list[str]:
         states.append(_("read only"))
     if role == "AXTextArea":
         states.append(_("multi line"))
-    if element.get("AXEnabled") is False:
+    if element.get("AXEnabled") is False and role not in ("AXCell", "AXGroup", "AXRow", "AXImage", "AXStaticText"):
+        # SwiftUI reports list items (Spotlight's results, Finder's icons) as "disabled" though they
+        # can be chosen: only controls are unavailable.
         states.append(_("unavailable"))
     if role == "AXLink" and element.get("AXVisited") is True:
         states.append(_("visited"))
@@ -283,6 +293,10 @@ def position_text(element: Any) -> str:
         icons = [g for g in (section.get("AXChildren") or []) if g.get("AXIdentifier")] if section is not None else []
         index = next((i for i, g in enumerate(icons) if g == group), None)
         return _("{number} of {total}").format(number=index + 1, total=len(icons)) if index is not None else ""
+    if _is_collection_item(element):
+        cells = [c for c in (element.get("AXParent").get("AXChildren") or []) if c.role == "AXCell"]
+        index = next((i for i, c in enumerate(cells) if c == element), None)
+        return _("{number} of {total}").format(number=index + 1, total=len(cells)) if index is not None else ""
     if element.role not in ("AXRow", "AXRadioButton", "AXMenuItem", "AXCell"):
         return ""
     index = element.get("AXIndex")

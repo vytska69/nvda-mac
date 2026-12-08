@@ -34,6 +34,10 @@ class BaseSpeech:
 
     cap_pitch_change = 30          # percent, NVDA's default "capital pitch change"
 
+    def voice_language(self) -> Optional[str]:
+        """The language of the current voice (None: not known)."""
+        return None
+
     def speak_character(self, char: str, interrupt: bool = True) -> None:
         """One character, as when arrowing over it: symbols always by name, "space", "tab";
         capitals at a higher pitch, as NVDA."""
@@ -151,6 +155,9 @@ class Speech(BaseSpeech):
         if started or done:
             self.callbacks[utterance] = (started, done)
         self.synth.speakUtterance_(utterance)
+
+    def voice_language(self) -> Optional[str]:
+        return str(self.voice.language()).replace("-", "_") if self.voice is not None else None
 
     def set_voice(self, voice: Optional[str]) -> None:
         AV = self.AV

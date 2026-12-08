@@ -1367,3 +1367,18 @@ def test_nvda_q_opens_the_exit_dialog():
     r.conf["general"]["askToExit"] = False
     r.handle_key("nvda+q")
     assert quit_calls == [1, 1]
+
+
+def test_spotlight_results_read_as_list_items():
+    """Spotlight's results: SwiftUI cells, reported disabled, in sections with headers."""
+    def cell(*texts, selected=False):
+        return Fake("AXCell", [text(t) for t in texts] + [Fake("AXImage")], AXEnabled=False, AXSelected=selected)
+    section = Fake("AXList", [Fake("AXGroup", AXEnabled=False), cell("System Settings"),
+                              cell("System Information", selected=True), Fake("AXGroup", AXEnabled=False)],
+                   subrole="AXSectionList", AXEnabled=False)
+    results = Fake("AXList", [section], subrole="AXCollectionList")
+    selected = section.attrs["AXChildren"][2]
+    results.attrs["AXSelectedChildren"] = [selected]
+    r, speech = reader()
+    r.focus_changed(results)
+    assert speech.spoken[-1] == "System Information list item selected 2 of 2"

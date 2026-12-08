@@ -446,8 +446,10 @@ def panels(reader: Any) -> list[Panel]:
                                        lambda v, key=key: reader.set_speech_setting(key, v), 0, 100, 5))
         controls += [
             check("Automatic language switching (when supported)", "speech", "autoLanguageSwitching", True),
+            check("Automatic dialect switching (when supported)", "speech", "autoDialectSwitching", False),
             combo("Punctuation/symbol &level:", "speech", "symbolLevel", "some", ["none", "some", "most", "all"],
                   lambda v: pgettext("symbolLevel", v), lambda v: setattr(reader.speech, "symbol_level", v)),
+            check("Trust voice's language when processing characters and symbols", "speech", "trustVoiceLanguage", True),
             slider("Capital pitch change percentage", "speech", "capPitchChange", 30, 0, 100, 5,
                    lambda v: setattr(reader.speech, "cap_pitch_change", v)),
             check("Say &cap before capitals", "speech", "sayCapForCapitals", False),

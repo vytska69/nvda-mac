@@ -115,17 +115,14 @@ def spotlight():
     time.sleep(2)
     said, _ = spoken_since(mark)
     print(f"     typed 'system' -> {' | '.join(said[-6:])}", flush=True)
-    step("down: a result", "down", None, wait=2)
-    step("down: next result", "down", None, wait=2)
+    step("down: a result", "down", "list item", wait=2)
+    step("down: next result", "down", "list item", wait=2)
     from nvdamac.ax import Element
     focus = Element.system_wide().get("AXFocusedUIElement")
     print("     focused element:", flush=True)
     if focus is not None:
         dump_element(focus)
-        parent = focus.get("AXParent")
-        if parent is not None:
-            print("     its parent:", flush=True)
-            dump_element(parent, budget=[40])
+
     step("escape", "escape")
 
 

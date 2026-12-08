@@ -27,6 +27,7 @@
 "Arabic grade 1": "Óstytt arabíska",
 "Audio indication of focus and browse modes": "Hljóðmerki fyrir fókus- og vafrahami",
 "Automatic &Say All on page load": "&Lesa allt efni sjálfkrafa um leið og síða hleðst inn",
+"Automatic dialect switching (when supported)": "Skipta sjálfkrafa um málískur (ef stuðningur er fyrir hendi)",
 "Automatic focus mode for caret movement": "Sjálfvirkur fókus hamur fyrir skrifbendils hreyfingar",
 "Automatic focus mode for focus changes": "Sjálfvirkur fókus hamur fyrir fókus breytingar",
 "Automatic language switching (when supported)": "Skipta sjálfkrafa um tungumál (þegar það er mögulegt)",

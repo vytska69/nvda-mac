@@ -165,12 +165,21 @@ def save_user_symbol(lang: str, identifier: str, replacement: str, level: str) -
 INCLUDE_CLDR = True
 
 
+# NVDA's "Trust voice's language when processing characters and symbols": the voice's language
+# (set by the screen reader) instead of NVDA's own.
+VOICE_LANGUAGE: Optional[str] = None
+
+
+def _language(lang: Optional[str]) -> str:
+    return lang or VOICE_LANGUAGE or i18n.language
+
+
 def process(text: str, level: str = "some", lang: Optional[str] = None) -> str:
-    return processor(lang or i18n.language).process(text, level)
+    return processor(_language(lang)).process(text, level)
 
 
 def character(char: str, lang: Optional[str] = None) -> str:
-    return processor(lang or i18n.language).character(char)
+    return processor(_language(lang)).character(char)
 
 
 @functools.lru_cache(maxsize=8)

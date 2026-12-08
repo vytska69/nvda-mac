@@ -332,6 +332,18 @@ class ScreenReader(MoreCommands):
             if bool(speech_conf.get("rateBoost", False)) != getattr(self.speech, "rate_boost", False) \
                     and hasattr(self.speech, "set_rate_boost"):
                 self.speech.set_rate_boost(speech_conf.get("rateBoost", False))
+            from . import i18n as _i18n
+            from . import symbols as _symbols
+            voice_lang = None
+            if speech_conf.get("trustVoiceLanguage", True):
+                try:
+                    voice_lang = self.speech.voice_language()
+                except Exception:
+                    voice_lang = None
+            # Only a language NVDA has symbols for; otherwise NVDA's own.
+            if voice_lang and voice_lang.split("_")[0] not in {l.split("_")[0] for l in _i18n.available_languages()}:
+                voice_lang = None
+            _symbols.VOICE_LANGUAGE = voice_lang
             self.speech.say_cap = speech_conf.get("sayCapForCapitals", False)
             self.speech.beep_caps = speech_conf.get("beepForCapitals", False)
             self.speech.cap_pitch_change = speech_conf.get("capPitchChange", 30)

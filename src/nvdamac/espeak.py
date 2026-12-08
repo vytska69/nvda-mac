@@ -161,6 +161,15 @@ class EspeakSpeech(BaseSpeech):
         else:
             self.voice_name = (voice or "en").replace("_", "-").split("-")[0] if voice else "en"
 
+    def voice_language(self) -> Optional[str]:
+        if "/" not in self.voice_name:
+            return self.voice_name.replace("-", "_")
+        cache = getattr(self, "_voice_languages", None)
+        if cache is None:
+            cache = self._voice_languages = {ident: lang for ident, _n, lang in self.voices()}
+        language = cache.get(self.voice_name)
+        return language.replace("-", "_") if language else None
+
     def set_variant(self, variant: Optional[str]) -> None:
         """NVDA's eSpeak Variant: a sound of the voice (Adam, Alicia, Klatt, ...); None is eSpeak's own."""
         self.variant = variant or None

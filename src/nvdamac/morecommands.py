@@ -152,7 +152,10 @@ class MoreCommands:
         while element is not None:
             lang = element.get("AXLanguage")
             if lang:
-                return str(lang)
+                lang = str(lang)
+                if not self.conf["speech"].get("autoDialectSwitching", False):
+                    lang = lang.replace("_", "-").split("-")[0]      # en-GB read with any English voice
+                return lang
             element = element.get("AXParent") if element.role != "AXWebArea" else None
         return None
 
