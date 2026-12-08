@@ -27,8 +27,10 @@ def _restart() -> None:
         steps.append("pgrep -x VoiceOver >/dev/null || open /System/Library/CoreServices/VoiceOver.app")
     if _state["keyboard"]:
         mode = _state["keyboard_mode"]
-        steps.append("defaults delete -g AppleKeyboardUIMode >/dev/null 2>&1" if mode is None
-                     else f"defaults write -g AppleKeyboardUIMode -int {int(mode)}")
+        restore = ("defaults delete -g AppleKeyboardUIMode >/dev/null 2>&1" if mode is None
+                   else f"defaults write -g AppleKeyboardUIMode -int {int(mode)}")
+        # Not when NVDA is running again (a restart, a new copy): it wants keyboard navigation on.
+        steps.append(f"(pgrep -f '[N]VDA for Mac.app/Contents/MacOS|[-]m nvdamac' >/dev/null || {restore})")
     if not steps:
         _proc = None
         return

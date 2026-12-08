@@ -47,6 +47,12 @@ def _say(text: str, interrupt: bool = True) -> None:
 class NVDAPopUpButton(AppKit.NSPopUpButton):
     """A combo box as NVDA's on Windows: the arrows change the value without opening the list."""
 
+    def canBecomeKeyView(self):
+        return True                      # Tab stops here whatever macOS's keyboard navigation says
+
+    def acceptsFirstResponder(self):
+        return True
+
     def keyDown_(self, event):
         flags = event.modifierFlags()
         if not flags & (AppKit.NSEventModifierFlagCommand | AppKit.NSEventModifierFlagControl):
@@ -63,6 +69,12 @@ class NVDAPopUpButton(AppKit.NSPopUpButton):
 
 
 class NVDASlider(AppKit.NSSlider):
+    def canBecomeKeyView(self):
+        return True
+
+    def acceptsFirstResponder(self):
+        return True
+
     def keyDown_(self, event):
         step = SLIDER_STEPS.get(event.keyCode())
         handler = getattr(self, "nvda_step", None)
@@ -77,6 +89,17 @@ class NVDAPanel(AppKit.NSPanel):
         return True
 
     def canBecomeMainWindow(self):
+        return True
+
+
+class NVDAButton(AppKit.NSButton):
+    """Buttons and check boxes Tab always stops at, as on Windows (macOS skips them unless keyboard
+    navigation is on)."""
+
+    def canBecomeKeyView(self):
+        return True
+
+    def acceptsFirstResponder(self):
         return True
 
 
@@ -185,7 +208,7 @@ class Dialog:
         x = width - 16
         for name in reversed(buttons):
             action = {"OK": "okPressed:", "Cancel": "cancelPressed:", "Apply": "applyPressed:"}[name]
-            button = AppKit.NSButton.buttonWithTitle_target_action_(_(name) if name != "Apply" else plain(_("&Apply")),
+            button = NVDAButton.buttonWithTitle_target_action_(_(name) if name != "Apply" else plain(_("&Apply")),
                                                                     self.controller, action)
             button.setFrame_(AppKit.NSMakeRect(x - 96, 14, 96, 30))
             if name == "OK":
@@ -233,11 +256,11 @@ class Dialog:
             label_text = plain(_(control.label)) if control.label else ""
             view = None
             if isinstance(control, CheckBox):
-                view = AppKit.NSButton.checkboxWithTitle_target_action_(label_text, self.controller, "controlChanged:")
+                view = NVDAButton.checkboxWithTitle_target_action_(label_text, self.controller, "controlChanged:")
                 view.setState_(1 if control.get() else 0)
                 view.setFrame_(AppKit.NSMakeRect(4, y, w, 24))
             elif isinstance(control, Button):
-                view = AppKit.NSButton.buttonWithTitle_target_action_(label_text, self.controller, "controlChanged:")
+                view = NVDAButton.buttonWithTitle_target_action_(label_text, self.controller, "controlChanged:")
                 view.sizeToFit()
                 view.setFrameOrigin_((4, y))
             else:

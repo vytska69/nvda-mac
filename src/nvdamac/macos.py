@@ -482,8 +482,21 @@ def run(reader, use_keyboard=True):
             log.debug("focus poll", exc_info=True)
     reader.poll_focus = poll_focus
 
+    keyboard_check = {"last": 0.0}
+
     def poll_loop():
         poll_focus()
+        import time as _t
+        if _t.monotonic() - keyboard_check["last"] > 10:
+            # Keyboard navigation stays on while NVDA runs, whatever turned it off meanwhile.
+            keyboard_check["last"] = _t.monotonic()
+            try:
+                from . import system
+                mode = system.keyboard_ui_mode()
+                if not mode or not int(mode) & 2:
+                    system.set_keyboard_ui_mode(2)
+            except Exception:
+                log.debug("keyboard navigation check", exc_info=True)
         AppHelper.callLater(0.3, poll_loop)
     AppHelper.callLater(1.0, poll_loop)
     # NVDA's "Automatically connect after NVDA starts" (Remote Access) and update check.
