@@ -298,9 +298,9 @@ def test_elements_list_find_and_menu():
     r.handle_key("enter")
     assert speech.spoken[-1] == "Settings... s"
     r.handle_key("enter")
-    assert speech.spoken[-1] == "NVDA Settings Categories General 1 of 16"
+    assert speech.spoken[-1] == "NVDA Settings Categories General 1 of 17"
     r.handle_key("downArrow")
-    assert speech.spoken[-1] == "Speech 2 of 16"
+    assert speech.spoken[-1] == "Speech 2 of 17"
     r.handle_key("tab")
     assert speech.spoken[-1] == "Synthesizer edit read only macOS"
     while not speech.spoken[-1].startswith("Punctuation"):
@@ -1212,14 +1212,14 @@ def test_nvda_key_combinations_keep_control():
     assert speech.spoken[-1] == "Select Synthesizer dialog Synthesizer combo box macOS"
     r.handle_key("escape")
     r.handle_key("nvda+control+v")
-    assert speech.spoken[-1] == "NVDA Settings Categories Speech 2 of 16"
+    assert speech.spoken[-1] == "NVDA Settings Categories Speech 2 of 17"
     r.handle_key("tab")
     assert speech.spoken[-1] == "Synthesizer edit read only macOS"
     r.handle_key("tab")
     assert speech.spoken[-1] == "Change... button"
     r.handle_key("escape")
     r.handle_key("nvda+control+d")
-    assert speech.spoken[-1].endswith("Document Formatting 12 of 16")
+    assert speech.spoken[-1].endswith("Document Formatting 13 of 17")
     r.handle_key("tab")
     assert speech.spoken[-1] == "Font name check box not checked"
     r.handle_key("space")

@@ -510,6 +510,8 @@ def run(reader, use_keyboard=True):
         AppHelper.callLater(2.0, lambda: reader.remote_connect(dict(remote_conf)))
     if reader.conf.get("update", {}).get("autoCheck", True):
         AppHelper.callLater(15.0, lambda: reader.cmd_check_for_update(quiet=True))
+    if reader.conf.get("addonStore", {}).get("automaticUpdates", "notify") == "notify" and not reader.addons_disabled:
+        AppHelper.callLater(25.0, reader.check_addon_updates)
     log.info("NVDA for Mac is running")
     # A real application event loop: NVDA's own windows get their keys and mouse clicks through it.
     AppHelper.runEventLoop(installInterrupt=True)

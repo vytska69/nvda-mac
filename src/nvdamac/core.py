@@ -164,7 +164,8 @@ def _translate_all() -> None:
     """Never called: lists messages for tools/import_nvda_locale.py."""
     _("Browse mode"); _("Focus mode"); _("No focus"); _("No next"); _("No previous")
     _("V&olume"); _("&Inflection"); _("&Language"); _("&Voice"); _("V&ariant"); _("&Rate"); _("Rate boos&t")
-    _("&Pitch"); _("Exit"); _("Restart"); _("Restart with debug logging enabled"); _("default")
+    _("&Pitch"); _("Exit"); _("Restart"); _("Add-on updates available"); _("Notify"); _("Disabled")
+    _("Stable"); _("Beta"); _("Dev"); _("Any"); _("Restart with debug logging enabled"); _("default")
     _("Restart with add-ons disabled and debug logging enabled"); _("What would you like to &do?")
     _("No objects inside"); _("NVDA started"); _("Exit NVDA"); pgettext("speechModes", "off")
     pgettext("speechModes", "talk"); _("Speech mode {mode}"); _("Symbol level %s")
@@ -400,7 +401,7 @@ class ScreenReader(MoreCommands):
         twice quickly: the status menus."""
         from . import system
         now = time.monotonic()
-        if now - self._last_menu_bar < 0.5:
+        if now - self._last_menu_bar < self.multi_press_timeout():
             self._last_menu_bar = 0.0
             self.cmd_status_menus()
             return
@@ -590,7 +591,7 @@ class ScreenReader(MoreCommands):
         """NVDA+X: the last thing spoken again; twice quickly, copied to the clipboard."""
         text = self.last_spoken
         now = time.monotonic()
-        if now - self._last_repeat < 0.5 and text and self.set_clipboard:
+        if now - self._last_repeat < self.multi_press_timeout() and text and self.set_clipboard:
             self._last_repeat = 0.0
             self.set_clipboard(text)
             self.say(_("Copied to clipboard"))
@@ -1123,6 +1124,23 @@ class ScreenReader(MoreCommands):
                     subprocess.run(["open", "https://github.com/vytska69/nvda-mac/releases/tag/latest"], check=False)
             elif not quiet:
                 self.say(_("No update available."))
+        (self.run_async or (lambda w, t: t(w())))(work, done)
+
+    def check_addon_updates(self) -> None:
+        """NVDA's Add-on Store "Automatic updates: Notify": at start, says when installed add-ons have
+        updates in the update channel chosen in Settings > Add-on Store."""
+        from . import addonstore, i18n
+
+        def work():
+            store = addonstore.fetch(i18n.language or "en")
+            channel = self.conf.get("addonStore", {}).get("defaultUpdateChannel", "stable")
+            if channel != "any":
+                store = [a for a in store if a.get("channel", "stable") == channel]
+            return addonstore.updates(store)
+
+        def done(found):
+            if isinstance(found, list) and found:
+                self.say(_("Add-on updates available"), interrupt=False)
         (self.run_async or (lambda w, t: t(w())))(work, done)
 
     def welcome(self) -> None:
@@ -1729,10 +1747,24 @@ class ScreenReader(MoreCommands):
             return True
         return False
 
+    def multi_press_timeout(self) -> float:
+        """NVDA's "Multiple key press timeout": how quickly a key pressed again counts as twice."""
+        return self.conf["keyboard"].get("multiPressTimeout", 500) / 1000
+
+    _last_language: Optional[str] = None
+
     def _speak_line_text(self, text: str) -> None:
         self.review = None
         if text:
             language = self.line_language()
+            if self.conf["speech"].get("reportLanguage", False) and language and language != self._last_language:
+                # NVDA's "Report language changes while reading": the language's name before the text.
+                from .settings import _language_name
+                self.speech.speak(_language_name(language), True)
+                self._last_language = language
+                self.speech.speak(text, False, language=language)
+                return
+            self._last_language = language or self._last_language
             if language:
                 self.speech.speak(text, True, language=language)
                 if self.braille is not None:
@@ -1916,7 +1948,7 @@ class ScreenReader(MoreCommands):
     def cmd_report_time(self):
         """NVDA+F12: the time; twice quickly, the date."""
         now = time.monotonic()
-        twice = now - self._last_time_report < 0.5
+        twice = now - self._last_time_report < self.multi_press_timeout()
         self._last_time_report = 0.0 if twice else now
         self.say(time.strftime("%A, %Y-%m-%d") if twice else time.strftime("%H:%M"))
 
@@ -2078,7 +2110,7 @@ class ScreenReader(MoreCommands):
         now = time.monotonic()
         last_time, last_char = self._last_char_report
         self._last_char_report = (now, char)
-        if last_char == char and now - last_time < 0.5:
+        if last_char == char and now - last_time < self.multi_press_timeout():
             desc = symbols.description(char)
             if desc:
                 self.say(_("cap %s") % desc if char.isupper() else desc)

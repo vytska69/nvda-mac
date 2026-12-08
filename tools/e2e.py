@@ -160,8 +160,8 @@ def main():
     from AppKit import NSWorkspace
     print("     front app:", NSWorkspace.sharedWorkspace().frontmostApplication().bundleIdentifier(),
           NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier(), "nvda pid", nvda.pid, flush=True)
-    step("down: next category", "down", "Braille 3 of 16")
-    step("up: back", "up", "Speech 2 of 16")
+    step("down: next category", "down", "Braille 3 of 17")
+    step("up: back", "up", "Speech 2 of 17")
     step("tab: Synthesizer", "tab", "Synthesizer")
     step("tab: Change...", "tab", "Change")
     step("tab: Voice", "tab", "Voice")

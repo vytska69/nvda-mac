@@ -239,7 +239,7 @@ class MoreCommands:
             return self.cmd_report_current_character()
         review = self._review()
         now = time.monotonic()
-        if now - self._last_review_char < 0.5:
+        if now - self._last_review_char < self.multi_press_timeout():
             from . import symbols
             self._last_review_char = 0.0
             description = symbols.description(review.char())
@@ -356,7 +356,7 @@ class MoreCommands:
         """NVDA+Shift+End: the status line; twice quickly spelled, three times copied."""
         last, count = self._status_presses
         now = time.monotonic()
-        count = count + 1 if now - last < 0.5 else 1
+        count = count + 1 if now - last < self.multi_press_timeout() else 1
         self._status_presses = (now, count)
         if count == 1:
             return self.cmd_report_status_line()
@@ -416,7 +416,7 @@ class MoreCommands:
     def cmd_report_formatting_pressed(self):
         """NVDA+F: the formatting; twice quickly, shown as a document."""
         now = time.monotonic()
-        if now - self._last_format_report < 0.5:
+        if now - self._last_format_report < self.multi_press_timeout():
             self._last_format_report = 0.0
             spoken = []
             original, self.say = self.say, lambda text, interrupt=True: spoken.append(text)
@@ -856,23 +856,23 @@ class MoreCommands:
 
     # NVDA's settings dialogs (NVDA+Control+G, S, V, A, U, K, M, O, B, D, W): the Settings dialog at
     # that category, as on Windows.
-    def cmd_dialog_general(self): self.open_settings(0)
+    def cmd_dialog_general(self): self.open_settings(_panel("general"))
     def cmd_dialog_synthesizer(self): self.open_synthesizer_dialog()
-    def cmd_dialog_voice(self): self.open_settings(1)
-    def cmd_dialog_braille(self): self.open_settings(2)
-    def cmd_dialog_audio(self): self.open_settings(3)
-    def cmd_dialog_vision(self): self.open_settings(4)
-    def cmd_dialog_magnifier(self): self.open_settings(5)
-    def cmd_dialog_keyboard(self): self.open_settings(6)
-    def cmd_dialog_mouse(self): self.open_settings(7)
-    def cmd_dialog_review_cursor(self): self.open_settings(8)
-    def cmd_dialog_object_presentation(self): self.open_settings(9)
-    def cmd_dialog_browse_mode(self): self.open_settings(10)
-    def cmd_dialog_document_formatting(self): self.open_settings(11)
-    def cmd_dialog_document_navigation(self): self.open_settings(12)
-    def cmd_dialog_remote(self): self.open_settings(13)
-    def cmd_dialog_ocr(self): self.open_settings(14)
-    def cmd_dialog_privacy(self): self.open_settings(15)
+    def cmd_dialog_voice(self): self.open_settings(_panel("voice"))
+    def cmd_dialog_braille(self): self.open_settings(_panel("braille"))
+    def cmd_dialog_audio(self): self.open_settings(_panel("audio"))
+    def cmd_dialog_vision(self): self.open_settings(_panel("vision"))
+    def cmd_dialog_magnifier(self): self.open_settings(_panel("magnifier"))
+    def cmd_dialog_keyboard(self): self.open_settings(_panel("keyboard"))
+    def cmd_dialog_mouse(self): self.open_settings(_panel("mouse"))
+    def cmd_dialog_review_cursor(self): self.open_settings(_panel("review"))
+    def cmd_dialog_object_presentation(self): self.open_settings(_panel("object_presentation"))
+    def cmd_dialog_browse_mode(self): self.open_settings(_panel("browse_mode"))
+    def cmd_dialog_document_formatting(self): self.open_settings(_panel("document_formatting"))
+    def cmd_dialog_document_navigation(self): self.open_settings(_panel("document_navigation"))
+    def cmd_dialog_remote(self): self.open_settings(_panel("remote"))
+    def cmd_dialog_ocr(self): self.open_settings(_panel("ocr"))
+    def cmd_dialog_privacy(self): self.open_settings(_panel("privacy"))
 
 
 for _name in FORMATTING_TOGGLES:
@@ -893,3 +893,8 @@ for _name in ("next_sentence", "previous_sentence", "first_column", "last_column
               "speak_row", "speak_column", "say_all_row", "say_all_column"):
     setattr(MoreCommands, f"cmd_table_{_name}" if "row" in _name or "column" in _name else f"cmd_{_name}",
             _browse_command(_name))
+
+
+def _panel(name: str) -> int:
+    from .settings import PANEL_INDEX
+    return PANEL_INDEX[name]

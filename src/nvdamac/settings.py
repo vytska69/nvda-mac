@@ -481,6 +481,7 @@ def panels(reader: Any) -> list[Panel]:
         controls += [
             check("Automatic language switching (when supported)", "speech", "autoLanguageSwitching", True),
             check("Automatic dialect switching (when supported)", "speech", "autoDialectSwitching", False),
+            check("Report lan&guage changes while reading", "speech", "reportLanguage", False),
             combo("Punctuation/symbol &level:", "speech", "symbolLevel", "some", ["none", "some", "most", "all"],
                   lambda v: pgettext("symbolLevel", v), lambda v: setattr(reader.speech, "symbol_level", v)),
             check("Trust voice's language when processing characters and symbols", "speech", "trustVoiceLanguage", True),
@@ -569,6 +570,7 @@ def panels(reader: Any) -> list[Panel]:
             check("Speech i&nterrupt for Enter key", "keyboard", "speechInterruptForEnter", True),
             check("&Beep if typing lowercase letters when caps lock is on", "keyboard", "beepForLowercaseWithCapslock", True),
             check("Speak c&ommand keys", "keyboard", "speakCommandKeys", False),
+            slider("&Multiple key press timeout (ms):", "keyboard", "multiPressTimeout", 500, 100, 20000, 100),
         ]
 
     # Mouse
@@ -697,29 +699,27 @@ def panels(reader: Any) -> list[Panel]:
             check("&Play sound when toggling Screen Curtain", "screenCurtain", "playToggleSounds", True),
         ]
 
+    def addon_store():
+        return [
+            combo("Automatic &updates:", "addonStore", "automaticUpdates", "notify", ["notify", "disabled"],
+                  lambda v: {"notify": _("Notify"), "disabled": _("Disabled")}[v]),
+            combo("Default update &channel:", "addonStore", "defaultUpdateChannel", "stable",
+                  ["stable", "beta", "dev", "any"],
+                  lambda v: {"stable": _("Stable"), "beta": _("Beta"), "dev": _("Dev"), "any": _("Any")}[v]),
+            check("Allow automatic updates to install incompatible add-ons", "addonStore",
+                  "allowIncompatibleUpdates", False),
+        ]
+
+    # NVDA's categories in NVDA's order (NVDASettingsDialog.categoryClasses). Windows-only ones are
+    # left out: Input Composition (Windows IME), Touch Interaction.
     return [
         Panel("General", general), Panel("Speech", speech), Panel("Braille", braille), Panel("Audio", audio),
-        Panel("Vision", vision), Panel("Magnifier", magnifier), Panel("Keyboard", keyboard), Panel("Mouse", mouse),
-        Panel("Review Cursor", review), Panel("Object Presentation", objects), Panel("Browse Mode", browse),
+        Panel("Privacy and Security", privacy), Panel("Vision", vision), Panel("Magnifier", magnifier),
+        Panel("Keyboard", keyboard), Panel("Mouse", mouse), Panel("Review Cursor", review),
+        Panel("Object Presentation", objects), Panel("Browse Mode", browse),
         Panel("Document Formatting", formatting), Panel("Document Navigation", navigation),
-        Panel("Remote Access", remote), Panel("Windows OCR", ocr), Panel("Privacy and Security", privacy),
+        Panel("Remote Access", remote), Panel("Add-on Store", addon_store), Panel("Windows OCR", ocr),
     ]
-
-
-def _language_name(code: str) -> str:
-    """A language code (lt-LT, en_GB) as its name in NVDA's language: "Lithuanian (Lithuania)"."""
-    if not code:
-        return _("default")
-    try:
-        from Foundation import NSLocale
-        from . import i18n
-        locale = NSLocale.localeWithLocaleIdentifier_(i18n.language or "en")
-        name = locale.localizedStringForLocaleIdentifier_(code.replace("-", "_"))
-        if name:
-            return str(name)
-    except Exception:
-        pass
-    return code
 
 
 def _voices(reader) -> list:
@@ -729,9 +729,13 @@ def _voices(reader) -> list:
         return []
 
 
-PANEL_INDEX = {"general": 0, "speech": 1, "synthesizer": 1, "voice": 1, "braille": 2, "audio": 3, "vision": 4,
-               "magnifier": 5, "keyboard": 6, "mouse": 7, "review": 8, "object_presentation": 9, "browse_mode": 10,
-               "document_formatting": 11, "document_navigation": 12, "remote": 13, "ocr": 14, "privacy": 15}
+PANEL_TITLES = ("General", "Speech", "Braille", "Audio", "Privacy and Security", "Vision", "Magnifier", "Keyboard",
+                "Mouse", "Review Cursor", "Object Presentation", "Browse Mode", "Document Formatting",
+                "Document Navigation", "Remote Access", "Add-on Store", "Windows OCR")
+PANEL_INDEX = {"general": 0, "speech": 1, "synthesizer": 1, "voice": 1, "braille": 2, "audio": 3, "privacy": 4,
+               "vision": 5, "magnifier": 6, "keyboard": 7, "mouse": 8, "review": 9, "object_presentation": 10,
+               "browse_mode": 11, "document_formatting": 12, "document_navigation": 13, "remote": 14,
+               "addon_store": 15, "ocr": 16}
 
 
 def _set_login_item(on: bool) -> None:
