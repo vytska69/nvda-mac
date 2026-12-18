@@ -189,7 +189,10 @@ class SettingsDialog(Modal):
         self.panels, self.speak_char, self.on_ok = panels, speak_char, on_ok
         self.cat = max(0, min(start, len(panels) - 1))
         self.pos = -1                    # -1: in the categories list
-        say(f"{_('NVDA Settings')} {_label_text('&Categories:')} {self._category()}")
+        # As NVDA: "NVDA Settings: Speech (normal configuration) dialog  Categories list  Speech 2 of 17".
+        if len(panels) > 1:
+            title = f"{_('NVDA Settings')}: {_(self.panels[self.cat].title)} ({_('normal configuration')})"
+            say(f"{title} {_('dialog')} {_label_text('&Categories:')} {_('list')} {self._category()}")
 
     def _category(self) -> str:
         return f"{_(self.panels[self.cat].title)} " + \
@@ -227,11 +230,11 @@ class SettingsDialog(Modal):
                 except Exception:
                     log.exception("restoring %s", c.label)
             self.closed = True
-            self.say(_("Cancel"))
+            pass                                          # NVDA reads the focus it goes back to
         elif gesture == "enter" and not isinstance(control, Button):
             self.closed = True
             self.on_ok()
-            self.say(_("OK"))
+            pass
         elif gesture in ("control+tab", "control+shift+tab"):
             self.cat = (self.cat + (1 if gesture == "control+tab" else -1)) % len(self.panels)
             self.pos = -1

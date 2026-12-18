@@ -16,6 +16,7 @@ from .modes import Action, Chooser, ElementsList, Find, Menu, Setting, _label
 from .i18n import _, ngettext, pgettext
 from .presentation import descendant_text, join, name_text, object_speech
 from .textreview import LINE_KEYS, caret_speech
+from .settings import SettingsDialog
 
 log = logging.getLogger(__name__)
 
@@ -1660,6 +1661,8 @@ class ScreenReader(MoreCommands):
                     mirror.sync(modal)
             if modal.closed and self.modal is modal:
                 self.modal = None
+                if isinstance(modal, (SettingsDialog,)) and self.focus is not None and not getattr(modal, "_quiet", False):
+                    self.speech.speak(object_speech(self.focus), interrupt=False)   # back where it was
             return used
         overlay = self.focus_gestures.get(gesture)
         addon = (overlay and (lambda: overlay(None))) or self.app_gestures.get(self.app_name, {}).get(gesture) \

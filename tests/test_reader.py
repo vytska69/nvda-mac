@@ -298,7 +298,7 @@ def test_elements_list_find_and_menu():
     r.handle_key("enter")
     assert speech.spoken[-1] == "Settings... s"
     r.handle_key("enter")
-    assert speech.spoken[-1] == "NVDA Settings Categories General 1 of 17"
+    assert speech.spoken[-1] == "NVDA Settings: General (normal configuration) dialog Categories list General 1 of 17"
     r.handle_key("downArrow")
     assert speech.spoken[-1] == "Speech 2 of 17"
     r.handle_key("tab")
@@ -1212,7 +1212,7 @@ def test_nvda_key_combinations_keep_control():
     assert speech.spoken[-1] == "Select Synthesizer dialog Synthesizer combo box macOS"
     r.handle_key("escape")
     r.handle_key("nvda+control+v")
-    assert speech.spoken[-1] == "NVDA Settings Categories Speech 2 of 17"
+    assert speech.spoken[-1] == "NVDA Settings: Speech (normal configuration) dialog Categories list Speech 2 of 17"
     r.handle_key("tab")
     assert speech.spoken[-1] == "Synthesizer edit read only macOS"
     r.handle_key("tab")
