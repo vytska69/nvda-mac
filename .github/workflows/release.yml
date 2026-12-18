@@ -29,9 +29,17 @@ jobs:
       - name: Install
         run: |
           brew install espeak-ng
-          # liblouis' Python bindings pull in a Homebrew Python, which on Intel runners is built from
-          # source and fails to link; NVDA for Mac only needs the C library.
-          brew install --ignore-dependencies liblouis || brew install liblouis
+          # Homebrew has no liblouis bottle for Intel macOS 15 and builds its Python dependency from
+          # source, which fails to link. NVDA for Mac needs only liblouis' C library and tables, so
+          # there it is built from liblouis' own release.
+          if ! brew install liblouis; then
+            curl -fsSL -o "$RUNNER_TEMP/liblouis.tar.gz" \
+              https://github.com/liblouis/liblouis/releases/download/v3.31.0/liblouis-3.31.0.tar.gz
+            tar -xzf "$RUNNER_TEMP/liblouis.tar.gz" -C "$RUNNER_TEMP"
+            (cd "$RUNNER_TEMP/liblouis-3.31.0" && ./configure --prefix="$HOME/liblouis" --disable-static \
+              && make -j4 && make install)
+            echo "LOUIS_PREFIX=$HOME/liblouis" >> "$GITHUB_ENV"
+          fi
           python -m pip install . pyinstaller
       # The Developer ID certificate (an exported .p12, base64, in the MACOS_CERTIFICATE secret) goes
       # into a keychain of its own for this build only. Without the secret the app is signed ad hoc.

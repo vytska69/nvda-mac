@@ -20,7 +20,7 @@ mkdir -p "$stage/louis/liblouis"
 # Native parts: NV Speech Player (built here), eSpeak NG and liblouis (from Homebrew) with their data.
 "$python" -c "import pathlib, sys; from nvdamac.speechplayer.build import build; print(build(pathlib.Path(sys.argv[1]).resolve()))" "$stage/libspeechPlayer.dylib"
 espeak=$(brew --prefix espeak-ng)
-louis=$(brew --prefix liblouis)
+louis=${LOUIS_PREFIX:-$(brew --prefix liblouis)}
 cp -L "$espeak/lib/libespeak-ng.dylib" "$stage/libespeak-ng.dylib"
 cp -L "$louis/lib/liblouis.dylib" "$stage/liblouis.dylib"
 data_dir=$(ls -d "$espeak"/share/espeak-ng-data 2>/dev/null || ls -d "$espeak"/lib/espeak-ng-data)
