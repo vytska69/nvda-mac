@@ -1204,16 +1204,13 @@ class ScreenReader(MoreCommands):
             elif action == "restart_debug":
                 self.cmd_restart(("--debug-logging",))
         self.speech.cancel()
-        if self.native_gui and self.call_later is not None:
-            from . import nativegui
-            self.call_later(0.05, lambda: nativegui.open_dialog(self, _("Exit NVDA"), [combo], ok))
-            return
         dialog = SettingsDialog(lambda text: None, self.speech.speak_character, [Panel("Exit NVDA", lambda: [combo])],
                                 0, on_ok=ok)
         dialog.say = self.say
         dialog.pos = 0
         self.say(f"{_('Exit NVDA')} {_('dialog')} {combo.spoken()}")
         self.modal = dialog
+        self._show_mirror(dialog, "dialog", _("Exit NVDA"))
 
     def cmd_commands_quick_reference(self):
         """NVDA's Commands Quick Reference: every command and its keys, as a document to read."""
@@ -1653,8 +1650,15 @@ class ScreenReader(MoreCommands):
         if self.conf["keyboard"]["speakCommandKeys"] and not char and "+" in gesture:
             self.say(gesture.replace("+", " "))
         if self.modal is not None:
-            used = self.modal.handle(gesture, char)
-            if self.modal.closed:
+            modal = self.modal
+            used = modal.handle(gesture, char)
+            mirror = getattr(modal, "mirror", None)
+            if mirror is not None:
+                if modal.closed:
+                    mirror.close()
+                else:
+                    mirror.sync(modal)
+            if modal.closed and self.modal is modal:
                 self.modal = None
             return used
         overlay = self.focus_gestures.get(gesture)
@@ -2211,32 +2215,50 @@ class ScreenReader(MoreCommands):
             Item("&Save configuration", self.cmd_save_configuration),
             Item("E&xit", self.cmd_exit_menu_item),
         ]
-        if self.native_gui and self.call_later is not None:
-            from . import nativegui
-            # After the key's event tap callback has returned: the menu runs its own event loop.
-            self.call_later(0.05, lambda: nativegui.open_menu(self, tree))
-            return
         self.modal = NVDAMenu(self.say, tree)
+        self._show_mirror(self.modal, "menu")
 
     def open_settings(self, category: int = 0):
         """NVDA's Settings dialog at a category (NVDA+Control+G, V, ...): a real window as on Windows."""
         from .settings import SettingsDialog, panels
         self.speech.cancel()
-        if self.native_gui and self.call_later is not None:
-            from . import nativegui
-            self.call_later(0.05, lambda: nativegui.open_settings(self, category))
+        dialog = SettingsDialog(self.say, self.speech.speak_character, panels(self), category)
+        self.modal = dialog
+        self._show_mirror(dialog, "settings")
+
+    def _show_mirror(self, modal, kind: str, title: str = "") -> None:
+        """NVDA's dialogs and menu on screen as real windows. NVDA's own keys drive them (macOS does
+        not always give a background app's window the keyboard), and the window follows."""
+        if not self.native_gui:
             return
-        self.modal = SettingsDialog(self.say, self.speech.speak_character, panels(self), category)
+        try:
+            from . import nativegui
+            if kind == "menu":
+                modal.mirror = nativegui.MenuMirror(modal)
+                return
+            if kind == "settings":
+                title_format = (_("NVDA Settings").replace("{", "{{").replace("}", "}}") + ": {category} (" +
+                                _("normal configuration").replace("{", "{{").replace("}", "}}") + ")")
+
+                def mouse_ok():
+                    if self.modal is modal:
+                        self.modal = None
+                modal.mirror = nativegui.Mirror(modal, _("NVDA Settings"), title_format, on_ok=mouse_ok,
+                                                on_cancel=mouse_ok)
+            else:
+                def mouse_ok():
+                    if self.modal is modal:
+                        self.handle_key("enter")
+                modal.mirror = nativegui.Mirror(modal, title, buttons=("OK", "Cancel"), on_ok=mouse_ok,
+                                                on_cancel=lambda: self.modal is modal and self.handle_key("escape"))
+        except Exception:
+            log.exception("NVDA window")
 
     def open_synthesizer_dialog(self):
         """NVDA+Control+S: Select Synthesizer (a combo box, OK, Cancel); the choice applies on OK."""
         from . import synth as synths
         from .settings import Combo, Panel, SettingsDialog
         self.speech.cancel()
-        if self.native_gui and self.call_later is not None:
-            from . import nativegui
-            self.call_later(0.05, lambda: nativegui.open_synthesizer(self))
-            return
         chosen = {"value": self.conf["speech"]["synth"]}
         combo = Combo("&Synthesizer:", lambda: chosen["value"], lambda v: chosen.__setitem__("value", v),
                       list(synths.SYNTHS), lambda v: synths.NAMES[v])
@@ -2250,6 +2272,7 @@ class ScreenReader(MoreCommands):
         dialog.pos = 0
         self.say(f"{_('Select Synthesizer')} {_('dialog')} {combo.spoken()}")
         self.modal = dialog
+        self._show_mirror(dialog, "dialog", _("Select Synthesizer"))
 
     def set_speech_setting(self, key: str, value) -> None:
         """A voice setting from the Settings dialog or the synth ring, applied to the synthesiser."""

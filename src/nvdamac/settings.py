@@ -327,8 +327,14 @@ class NVDAMenu(Modal):
             text += " " + _("submenu")
         return f"{text} {key}" if key else text
 
+    @property
+    def path(self) -> list:
+        """The submenus open, from the top (the menu window's title)."""
+        return list(getattr(self, "_path", []))
+
     def _activate(self, item) -> None:
         if isinstance(item, Sub):
+            self._path = self.path + [item]
             self.stack.append((item.items, 0))
             self.say(self._item())
         else:
@@ -347,6 +353,7 @@ class NVDAMenu(Modal):
         elif gesture in ("escape", "leftArrow"):
             if len(self.stack) > 1:
                 self.stack.pop()
+                self._path = self.path[:-1]
                 self.say(self._item())
             elif gesture == "escape":
                 self.closed = True

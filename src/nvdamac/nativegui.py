@@ -716,3 +716,113 @@ def open_menu(reader: Any, tree: list) -> None:
     if x <= point.x <= x + size.width and y - size.height <= point.y <= y:
         x = screen.size.width - size.width - 40
     root.popUpMenuPositioningItem_atLocation_inView_(None, (x, y), None)
+
+
+# Windows that NVDA drives itself ----------------------------------------------------------------
+# macOS does not always let a background app's window take the keyboard (newer versions refuse to
+# activate an app the user did not click). So NVDA's dialogs and menu are driven by NVDA's own key
+# handling, like the rest of NVDA, and the window on screen follows: it shows the same controls, the
+# focused one highlighted, and still works with the mouse.
+class Mirror:
+    """A dialog window that follows a settings.SettingsDialog driven by NVDA's keys."""
+
+    def __init__(self, modal, title: str, title_format: Optional[str] = None, buttons=("OK", "Cancel", "Apply"),
+                 on_ok: Callable[[], None] = lambda: None, on_cancel: Callable[[], None] = lambda: None):
+        self.dialog = Dialog(title, modal.panels, max(0, modal.cat), buttons=buttons, on_ok=on_ok,
+                             on_cancel=on_cancel, title_format=title_format)
+        self.dialog.kind = "mirror"
+        window = self.dialog.window
+        window.center()
+        window.orderFrontRegardless()
+        self.sync(modal)
+
+    def _view_of(self, control):
+        for k, thing in self.dialog.views.items():
+            if thing is control:
+                return self.dialog.view_objs.get(k)
+        return None
+
+    def sync(self, modal) -> None:
+        d = self.dialog
+        try:
+            if modal.cat != d.cat:
+                d.show_panel(modal.cat)
+            if d.table is not None:
+                d.table.selectRowIndexes_byExtendingSelection_(AppKit.NSIndexSet.indexSetWithIndex_(modal.cat), False)
+                d.table.scrollRowToVisible_(modal.cat)
+            for control in d.panels[d.cat].controls:      # values changed by NVDA's keys
+                view = self._view_of(control)
+                if view is None:
+                    continue
+                if isinstance(control, CheckBox):
+                    view.setState_(1 if control.get() else 0)
+                elif isinstance(control, Combo):
+                    d._sync(control, view)
+                elif isinstance(control, Slider):
+                    view.setDoubleValue_(float(control.get() or 0))
+                elif isinstance(control, (Edit, Text)):
+                    view.setStringValue_(str(control.get() or ""))
+            target = d.table if modal.pos < 0 else self._view_of(modal.controls[modal.pos])
+            if target is not None:
+                d.window.makeFirstResponder_(target)      # the focus ring shows where NVDA is
+                target.scrollRectToVisible_(target.bounds())
+        except Exception:
+            log.debug("mirror sync", exc_info=True)
+
+    def close(self) -> None:
+        self.dialog.done = True
+        self.dialog.window.orderOut_(None)
+
+
+class MenuMirror:
+    """The NVDA menu on screen, following settings.NVDAMenu driven by NVDA's keys."""
+
+    def __init__(self, menu):
+        self.window = NVDAPanel.alloc().initWithContentRect_styleMask_backing_defer_(
+            AppKit.NSMakeRect(0, 0, 320, 300), AppKit.NSWindowStyleMaskTitled | AppKit.NSWindowStyleMaskNonactivatingPanel,
+            AppKit.NSBackingStoreBuffered, False)
+        self.window.setTitle_("NVDA")
+        self.window.setLevel_(AppKit.NSPopUpMenuWindowLevel)
+        self.window.setReleasedWhenClosed_(False)
+        scroll = AppKit.NSScrollView.alloc().initWithFrame_(self.window.contentView().bounds())
+        self.table = AppKit.NSTableView.alloc().initWithFrame_(scroll.bounds())
+        column = AppKit.NSTableColumn.alloc().initWithIdentifier_("item")
+        column.setWidth_(300)
+        column.setEditable_(False)
+        self.table.addTableColumn_(column)
+        self.table.setHeaderView_(None)
+        self.source = NVDAMenuSource.alloc().init()
+        self.source.titles = []
+        self.table.setDataSource_(self.source)
+        scroll.setDocumentView_(self.table)
+        self.window.contentView().addSubview_(scroll)
+        screen = AppKit.NSScreen.mainScreen().frame()
+        self.window.setFrameTopLeftPoint_((40, screen.size.height - 40))
+        self.window.orderFrontRegardless()
+        self.sync(menu)
+
+    def sync(self, menu) -> None:
+        from .settings import Sub
+        try:
+            titles = []
+            for item in menu.items:
+                title = plain(_(item.label))
+                titles.append(f"{title}  ▸" if isinstance(item, Sub) else title)
+            self.source.titles = titles
+            self.table.reloadData()
+            self.table.selectRowIndexes_byExtendingSelection_(AppKit.NSIndexSet.indexSetWithIndex_(menu.pos), False)
+            self.table.scrollRowToVisible_(menu.pos)
+            self.window.setTitle_(" › ".join(["NVDA"] + [plain(_(s.label)) for s in getattr(menu, "path", [])]))
+        except Exception:
+            log.debug("menu mirror sync", exc_info=True)
+
+    def close(self) -> None:
+        self.window.orderOut_(None)
+
+
+class NVDAMenuSource(NSObject):
+    def numberOfRowsInTableView_(self, table):
+        return len(self.titles)
+
+    def tableView_objectValueForTableColumn_row_(self, table, column, row):
+        return self.titles[row]
