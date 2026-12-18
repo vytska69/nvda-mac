@@ -34,7 +34,10 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: |
-          brew install espeak-ng liblouis || brew link --overwrite espeak-ng liblouis
+          brew install espeak-ng
+          # liblouis' Python bindings pull in a Homebrew Python, which on Intel runners is built from
+          # source and fails to link; NVDA for Mac only needs the C library.
+          brew install --ignore-dependencies liblouis || brew install liblouis
           python -m pip install -e '.[test]'
           python -m nvdamac.speechplayer.build
       - name: Unit tests

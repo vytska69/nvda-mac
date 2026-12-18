@@ -28,7 +28,10 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: |
-          brew install espeak-ng liblouis || brew link --overwrite espeak-ng liblouis
+          brew install espeak-ng
+          # liblouis' Python bindings pull in a Homebrew Python, which on Intel runners is built from
+          # source and fails to link; NVDA for Mac only needs the C library.
+          brew install --ignore-dependencies liblouis || brew install liblouis
           python -m pip install . pyinstaller
       # The Developer ID certificate (an exported .p12, base64, in the MACOS_CERTIFICATE secret) goes
       # into a keychain of its own for this build only. Without the secret the app is signed ad hoc.
