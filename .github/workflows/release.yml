@@ -19,6 +19,7 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     env:
       HAS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE != '' }}
     steps:
@@ -29,10 +30,10 @@ jobs:
       - name: Install
         run: |
           brew install espeak-ng
-          # Homebrew has no liblouis bottle for Intel macOS 15 and builds its Python dependency from
-          # source, which fails to link. NVDA for Mac needs only liblouis' C library and tables, so
-          # there it is built from liblouis' own release.
-          if ! brew install liblouis; then
+          # Homebrew has no liblouis bottle for Intel macOS 15: it spends an hour building Python from
+          # source and then fails to link. NVDA for Mac needs only liblouis' C library and tables, so
+          # on Intel it is built straight from liblouis' own release.
+          if [ "$(uname -m)" = x86_64 ] || ! brew install liblouis; then
             curl -fsSL -o "$RUNNER_TEMP/liblouis.tar.gz" \
               https://github.com/liblouis/liblouis/releases/download/v3.31.0/liblouis-3.31.0.tar.gz
             tar -xzf "$RUNNER_TEMP/liblouis.tar.gz" -C "$RUNNER_TEMP"
